@@ -120,14 +120,16 @@ function installHeikoPwaSupport() {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(error => console.warn("PWA準備に失敗しました。", error));
     if (!document.body || document.body.dataset.page !== "profile") return;
     if (document.getElementById("heiko-pwa-install-card")) return;
+    const slot = document.getElementById("slot-pwa");
     const appearance = document.querySelector(".appearance-settings");
-    if (!appearance) return;
+    if (!slot && !appearance) return;
     const card = document.createElement("section");
     card.id = "heiko-pwa-install-card";
     card.className = "heiko-pwa-install-card";
     card.setAttribute("aria-labelledby", "heiko-pwa-install-title");
     card.innerHTML = "<div><span class=\"heiko-pwa-kicker\">QUICK ACCESS</span><h3 id=\"heiko-pwa-install-title\">ホーム画面からすぐに開く</h3><p id=\"heiko-pwa-install-hint\">スマホのホーム画面に追加すると、アプリのように使えます。</p></div><button type=\"button\" id=\"heiko-pwa-install-button\" onclick=\"requestHeikoPwaInstall()\">ホーム画面に追加</button>";
-    appearance.insertAdjacentElement("afterend", card);
+    if (slot) slot.appendChild(card);
+    else appearance.insertAdjacentElement("afterend", card);
     updateHeikoPwaInstallButton();
 }
 
@@ -183,7 +185,7 @@ function installHeikoNotify() {
     if (document.getElementById("heiko-notify-script")) return;
     const script = document.createElement("script");
     script.id = "heiko-notify-script";
-    script.src = "notify.js?v=20261128a";
+    script.src = "notify.js?v=20261203c";
     document.body.appendChild(script);
 }
 
@@ -1185,6 +1187,26 @@ function installHeikoMotion() {
 // ボタンの波紋（押した位置から広がる）
 const HEIKO_RIPPLE_SELECTOR = "button:not(.hs-trigger):not(.hamburger-btn):not(.page-help-button):not(.ev-day):not(.chat-back-btn):not(.jm-rec-summary-action), .btn-search, .btn-match, .btn-reload, .heiko-recruit-post, .list-post-button, .usage-intro-button, .usage-guide-primary-link, .jm-kubun-link";
 // 他のユーザーのアイコンを element に表示する。画像がない・読み込めないときは、もとの表示（頭文字）のまま
+// 募集の「チャットを始める」から送った最初のメッセージは、先頭にどの募集への連絡かを付ける。
+// 本文の中に含めるので、募集の表示時間が終わっても残り、LINE の通知でも分かる
+const HEIKO_POST_REF_PREFIX = "📌募集への返信";
+function heikoBuildPostRef(content) {
+    const text = String(content || "").replace(/[「」\r\n\s]+/g, " ").trim();
+    return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+}
+function heikoWithPostRef(snippet, text) {
+    return `${HEIKO_POST_REF_PREFIX}「${snippet}」\n${text}`;
+}
+function heikoParsePostRef(value) {
+    const match = /^📌募集への返信「([^「」\n]{1,60})」\n([\s\S]*)$/.exec(String(value || ""));
+    return match ? { snippet: match[1], body: match[2] } : null;
+}
+// 一覧や通知では、本文を先に見せる
+function heikoMessagePreview(value) {
+    const ref = heikoParsePostRef(value);
+    return ref ? `📌募集への返信：${ref.body}` : String(value || "");
+}
+
 function heikoApplyAvatar(element, source) {
     const value = String(source || "").trim();
     if (!element || !value || value.includes("avatar-default")) return;
@@ -1236,6 +1258,7 @@ function installHeikoHeaderShadow() {
 
 // ===== 画面左のサイドメニュー：各項目にアイコンを付け、よく使う順に並べる =====
 const HEIKO_NAV_ICON_PATHS = {
+    settings: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.4 1a7.4 7.4 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.6A7.4 7.4 0 0 0 7 6.6l-2.4-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.5Z"/>',
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
     recruit: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>',
     messages: '<path d="M21 12a8.5 8.5 0 0 1-12.4 7.5L3 21l1.5-5.6A8.5 8.5 0 1 1 21 12Z"/>',
@@ -1250,7 +1273,7 @@ const HEIKO_NAV_ICON_PATHS = {
     refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'
 };
 // 並び順：上がよく使うページ、下（区切りのあと）が補助的な項目
-const HEIKO_NAV_ORDER = { home: 1, recruit: 2, messages: 3, events: 4, ai: 5, jm: 6, profile: 7, admin: 8, guide: 20, feedback: 21, logout: 22 };
+const HEIKO_NAV_ORDER = { home: 1, recruit: 2, messages: 3, events: 4, ai: 5, jm: 6, profile: 7, settings: 8, admin: 9, guide: 20, feedback: 21, logout: 22 };
 
 function heikoNavKey(item) {
     const href = item.getAttribute("href") || "";
@@ -1264,7 +1287,7 @@ function heikoNavKey(item) {
     if (href.startsWith("events.html")) return "events";
     if (href.startsWith("ai-study.html")) return "ai";
     if (href.startsWith("junior-meister.html")) return "jm";
-    if (href.startsWith("profile.html")) return "profile";
+    if (href.startsWith("profile.html")) return href.includes("view=settings") ? "settings" : "profile";
     return "";
 }
 
@@ -1278,6 +1301,15 @@ function installHeikoSideNav() {
     if (!links || links.dataset.sideNav === "1") return;
     links.dataset.sideNav = "1";
     document.documentElement.classList.add("heiko-side-nav");
+    // 「設定」は、どのページにもマイページの次に追加する
+    const profileLink = links.querySelector(':scope > a[href="profile.html"]');
+    if (profileLink && !links.querySelector(':scope > a[href="profile.html?view=settings"]')) {
+        const settingsLink = document.createElement("a");
+        settingsLink.className = "nav-item";
+        settingsLink.href = "profile.html?view=settings";
+        settingsLink.textContent = "設定";
+        profileLink.after(settingsLink);
+    }
     const page = (location.pathname.split("/").pop() || "main.html").toLowerCase();
 
     links.querySelectorAll(":scope > .nav-item, :scope > .btn-logout").forEach(item => {
@@ -1304,6 +1336,17 @@ function installHeikoSideNav() {
             if (href && href === page) { item.classList.add("active"); item.setAttribute("aria-current", "page"); }
         }
     });
+
+    if (page === "profile.html") {
+        const showingSettings = document.body.dataset.view === "settings";
+        [["profile", !showingSettings], ["settings", showingSettings]].forEach(([key, active]) => {
+            const item = links.querySelector(`:scope > [data-nav-key="${key}"]`);
+            if (!item) return;
+            item.classList.toggle("active", active);
+            if (active) item.setAttribute("aria-current", "page");
+            else item.removeAttribute("aria-current");
+        });
+    }
 
     // 使い方・意見箱・管理者・ログアウトは別のまとまりにする
     // （横長：サイドメニューの一番下、縦長：上のヘッダー右側の小さなアイコン）

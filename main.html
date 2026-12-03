@@ -1361,9 +1361,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&family=Noto+Sans+JP:wght@400..800&display=swap">
     <link rel="stylesheet" href="theme.css?v=20261128f">
-    <link rel="stylesheet" href="redesign.css?v=20261203a">
-    <script src="ui.js?v=20261128e"></script>
-    <script src="tour.js?v=20261128a" defer></script>
+    <link rel="stylesheet" href="redesign.css?v=20261203c">
+    <script src="ui.js?v=20261203c"></script>
+    <script src="tour.js?v=20261203b" defer></script>
     <script src="announcements.js?v=20261128c" defer></script>
     <script src="online.js?v=20260917b" defer></script>
     <script src="school-events.js?v=20261120b"></script>
@@ -1632,7 +1632,7 @@
                         <p><strong>メッセージ一覧：</strong>上部の「メッセージ」から会話相手を選べます。未読件数も表示されます。</p>
                         <p><strong>チャット機能：</strong>画像添付、送信取り消し、チャット履歴の削除、メッセージ一覧からの削除に対応しています。</p>
                         <p><strong>PC操作：</strong>入力欄では日本語変換を確定してから送信してください。送信ボタンも利用できます。</p>
-                        <p><strong>LINE通知：</strong>マイページで一時的な連携コードを発行し、10分以内にLINE公式アカウントへ送信すると連携できます。</p>
+                        <p><strong>LINE通知：</strong>「設定」で一時的な連携コードを発行し、10分以内にLINE公式アカウントへ送信すると連携できます。</p>
                     </div>
                     <a class="usage-guide-primary-link" href="messages.html">メッセージ一覧を開く</a>
                 </section>
@@ -1685,7 +1685,7 @@
                     </div>
                     <div class="usage-guide-note">
                         <p><strong>パスワード：</strong>半角4文字以上で、英大文字・英小文字・数字・記号を各1文字以上含めます。1111や1234のような推測されやすい数字列は使えません。</p>
-                        <p><strong>顔認証：</strong>ログインで使うときは、パスワードの入力も必要です。顔情報はマイページから更新できます。明るい場所で正面を向き、カメラへのアクセスを許可してください。</p>
+                        <p><strong>顔認証：</strong>ログインで使うときは、パスワードの入力も必要です。顔情報は「設定」から更新できます。明るい場所で正面を向き、カメラへのアクセスを許可してください。</p>
                         <p><strong>パスワード再設定：</strong>ログイン画面の再設定手続きから、登録メールアドレスを使って更新できます。</p>
                     </div>
                 </section>
@@ -1698,7 +1698,7 @@
                     <ul>
                         <li>住所、電話番号、パスワード、顔認証情報などの個人情報は投稿・送信しないでください。</li>
                         <li>不快なメッセージや不適切な募集は「通報」を使って運営へ知らせてください。</li>
-                        <li>相手とのやり取りを止めたい場合は「ブロック」を使えます。解除はマイページから行えます。</li>
+                        <li>相手とのやり取りを止めたい場合は「ブロック」を使えます。解除は「設定」から行えます。</li>
                         <li>緊急性がある内容は、サービス内だけで解決せず先生や身近な大人へ相談してください。</li>
                     </ul>
                 </section>
@@ -2206,7 +2206,7 @@
                     blockUser(item.email, item.name);
                 });
 
-                card.querySelector(".btn-match").addEventListener("click", () => startChat(item.email, item.name));
+                card.querySelector(".btn-match").addEventListener("click", () => startChat(item.email, item.name, item.content));
 
                 card.querySelectorAll(".js-search-tag").forEach(button => {
                     button.addEventListener("click", () => searchByTag(button.dataset.tag));
@@ -2676,7 +2676,11 @@
             }
         }
 
-        function startChat(email, name) {
+        // postContent は、募集カードの「チャットを始める」から開くときだけ渡す
+        function startChat(email, name, postContent) {
+            const snippet = postContent ? heikoBuildPostRef(postContent) : "";
+            if (snippet) localStorage.setItem("heiko-chat-post", JSON.stringify({ to: email, snippet, at: Date.now() }));
+            else localStorage.removeItem("heiko-chat-post");
             localStorage.setItem("chatTarget", email);
             const knownPost = allOtherPosts.find(post => post.email === email);
             const targetName = name || (knownPost && knownPost.name) || "";

@@ -7,6 +7,10 @@ const FIREBASE_DATABASE_URL = PropertiesService.getScriptProperties().getPropert
 
 const ADMIN_USER_ID = "admin";
 const WEB_PUSH_SHEET = "Web通知";
+// LINE からの返信。LINE の署名は GAS では確かめられないため、Webhook の URL に付けた合言葉（スクリプトプロパティ LINE_WEBHOOK_TOKEN）で確認する
+const LINE_REPLY_SECONDS = 600;        // 返信する相手を選んでから、この時間内に送った文章を届ける
+const LINE_PARTNER_CHOICES = 12;
+const LINE_SEND_LIMIT_PER_10_MIN = 30;
 // ユーザIDの変更。なりすましや通報逃れに使われないように、回数を制限して記録を残す
 const ID_CHANGE_LOG_SHEET = "ID変更記録";
 const ID_CHANGE_LOG_HEADERS = ["日時", "変更前", "変更後", "状態"];
@@ -100,53 +104,7 @@ function doPost(e) {
 
     // LINEのWebhookは mode を持たない。mode 付きのリクエスト（学校行事の保存で events を送る場合など）をLINEと取り違えないようにする
     if (!data.mode && Array.isArray(data.events)) {
-      const lineData = data;
-
-      if (lineData.events && lineData.events.length === 0) {
-        return createRes("success", "EMPTY_EVENT_OK");
-      }
-
-      if (lineData.events && lineData.events.length > 0) {
-        const rows = sheetUser && sheetUser.getLastRow() > 1 ? sheetUser.getDataRange().getValues() : [];
-        lineData.events.forEach(event => {
-          const lineUserId = event.source ? event.source.userId : "";
-          const replyToken = event.replyToken;
-
-          if (event.type === "message" && event.message && event.message.type === "text" && rows.length > 1) {
-            const inputText = event.message.text.trim().toUpperCase();
-            let matchedUserIndex = -1;
-            let matchedUserName = "";
-            let matchedLinkRow = -1;
-
-            const linkRows = sheetLineLink && sheetLineLink.getLastRow() > 1 ? sheetLineLink.getDataRange().getValues() : [];
-            for (let i = linkRows.length - 1; i >= 1; i--) {
-              const code = cleanCell(linkRows[i][1]).toUpperCase();
-              const expiresAt = new Date(linkRows[i][2]).getTime();
-              const used = cleanCell(linkRows[i][3]) !== "未使用";
-              if (code !== inputText || used || !expiresAt || Date.now() > expiresAt) continue;
-              const targetUserId = cleanCell(linkRows[i][0]);
-              const targetIndex = rows.findIndex((row, index) => index > 0 && cleanCell(row[0]) === targetUserId);
-              if (targetIndex < 0) continue;
-              matchedUserIndex = targetIndex + 1;
-              matchedUserName = getUserDisplayName(rows[targetIndex], targetUserId);
-              matchedLinkRow = i + 1;
-              break;
-            }
-
-            if (matchedUserIndex !== -1) {
-              sheetUser.getRange(matchedUserIndex, 12).setValue(lineUserId);
-              if (matchedLinkRow !== -1) sheetLineLink.getRange(matchedLinkRow, 4).setValue("使用済み");
-              const successMsg = `✅ 【平工マッチング】LINE連携完了\n\n${matchedUserName} さんのアカウントとLINEの連携が成功しました！\n今後はメッセージが届いた際に通知をお届けします。`;
-              replyLineMessage(replyToken, successMsg);
-            } else {
-              const errorMsg = `⚠️ 有効な連携コードを確認できませんでした。\n\nマイページで新しいLINE連携コードを発行し、10分以内に送信してください。`;
-              replyLineMessage(replyToken, errorMsg);
-            }
-          }
-        });
-      }
-
-      return createRes("success", "LINE_WEBHOOK_PROCESSED");
+      return handleLineWebhook(e, ss, data.events);
     }
 
     const mode = data.mode;
@@ -1407,8 +1365,8 @@ function doPost(e) {
       const recipientRow = findUserRow(userRows, toUser);
       if (!senderRow || !recipientRow || isBlockedBetween(sheetBlock, fromUser, toUser)) return createRes("error", "通知対象を確認できません");
       const recipientLineId = cleanCell(recipientRow[11]);
-      if (recipientLineId) sendLineNotification(recipientLineId, `💬【平工マッチング】新着メッセージ\n\n${getUserDisplayName(senderRow, fromUser)} さんからメッセージが届きました：\n「${messageText}」`);
-      sendWebPushNotification(ss, toUser, fromUser, getUserDisplayName(senderRow, fromUser));
+      if (recipientLineId) notifyLineNewMessage(recipientLineId, toUser, fromUser, getUserDisplayName(senderRow, fromUser), messageText, 0);
+      sendWebPushNotification(ss, toUser, fromUser, getUserDisplayName(senderRow, fromUser), Boolean(parsePostReference(messageText)));
       return createRes("success", "NOTIFIED");
     }
 
@@ -1493,15 +1451,11 @@ function doPost(e) {
 
       const senderName = getUserDisplayName(senderRow, fromUser);
       const recipientLineId = cleanCell(recipientRow[11]);
-      if (recipientLineId) {
-        const attachmentNotice = attachmentUrls.length > 0 ? `\n（画像${attachmentUrls.length}枚が添付されています）` : "";
-        const lineNoticeText = `💬【平工マッチング】新着メッセージ\n\n${senderName} さんからメッセージが届きました：\n「${messageText || "画像が送信されました"}」${attachmentNotice}`;
-        sendLineNotification(recipientLineId, lineNoticeText);
-      }
+      if (recipientLineId) notifyLineNewMessage(recipientLineId, toUser, fromUser, senderName, messageText, attachmentUrls.length);
 
       const pushBody = `${senderName} さんからメッセージが届きました：${messageText || "画像が送信されました"}`.slice(0, 240);
       sendAndroidPushNotification(ss, toUser, "平工マッチング：新着メッセージ", pushBody, fromUser);
-      sendWebPushNotification(ss, toUser, fromUser, senderName);
+      sendWebPushNotification(ss, toUser, fromUser, senderName, Boolean(parsePostReference(messageText)));
 
       return createRes("success", "SENT");
     }
@@ -4368,6 +4322,245 @@ function migrateFirebaseUser(fromId, toId) {
   if (Object.keys(updates).length) firebaseDatabaseRequest(token, "patch", "", updates);
 }
 
+// ===== 募集からのメッセージ =====
+// 募集カードから送った最初のメッセージは、本文の先頭にどの募集への連絡かが付いている
+function parsePostReference(text) {
+  const match = /^📌募集への返信「([^「」\n]{1,60})」\n([\s\S]*)$/.exec(String(text || ""));
+  return match ? { snippet: match[1], body: match[2] } : null;
+}
+
+// ===== LINE の通知と、LINE からの返信 =====
+function getLineWebhookToken() {
+  return cleanCell(PropertiesService.getScriptProperties().getProperty("LINE_WEBHOOK_TOKEN"));
+}
+
+function lineReplyData(account, partner) {
+  return "action=reply&account=" + encodeURIComponent(account) + "&partner=" + encodeURIComponent(partner);
+}
+
+function parseLineData(value) {
+  const result = {};
+  String(value || "").split("&").forEach(part => {
+    const index = part.indexOf("=");
+    if (index < 0) return;
+    try { result[part.slice(0, index)] = decodeURIComponent(part.slice(index + 1)); } catch (error) { /* 壊れた値は使わない */ }
+  });
+  return result;
+}
+
+function notifyLineNewMessage(lineUserId, recipientId, senderId, senderName, messageText, imageCount) {
+  const ref = parsePostReference(messageText);
+  const heading = ref ? "📌【平工マッチング】あなたの募集にメッセージ" : "💬【平工マッチング】新着メッセージ";
+  const body = ref ? "募集：" + ref.snippet + "\n\n" + senderName + " さん：\n「" + ref.body + "」" : senderName + " さんからメッセージが届きました：\n「" + (messageText || "画像が送信されました") + "」";
+  const attachmentNotice = imageCount > 0 ? "\n（画像" + imageCount + "枚が添付されています）" : "";
+  const extra = [];
+  const data = lineReplyData(recipientId, senderId);
+  // 返信の受け付けを設定してある場合だけ、ボタンを付ける
+  if (getLineWebhookToken() && data.length <= 300) {
+    const label = (senderName + " さんに返信できます").slice(0, 160);
+    extra.push({ type: "template", altText: label, template: { type: "buttons", text: label, actions: [{ type: "postback", label: "返信する", data: data, displayText: "返信する" }] } });
+  }
+  sendLineNotification(lineUserId, heading + "\n\n" + body + attachmentNotice, extra);
+}
+
+function handleLineWebhook(e, ss, events) {
+  const token = getLineWebhookToken();
+  // 合言葉を設定している場合は、合言葉つきの URL に届いた通信だけを扱う（なりすましを防ぐ）
+  if (token && !constantTimeEquals(cleanCell(e && e.parameter && e.parameter.token), token)) return createRes("error", "WEBHOOK_REJECTED");
+  const userSheet = ss.getSheetByName("シート1");
+  events.forEach(event => {
+    try {
+      handleLineEvent(ss, userSheet, event, Boolean(token));
+    } catch (error) {
+      console.error("LINEの処理に失敗しました", error);
+    }
+  });
+  return createRes("success", events.length ? "LINE_WEBHOOK_PROCESSED" : "EMPTY_EVENT_OK");
+}
+
+// 有効な連携コードなら、その利用者と LINE を結び付ける
+function tryLinkLineAccount(ss, userSheet, lineUserId, inputText) {
+  const linkSheet = ss.getSheetByName("LINE連携");
+  if (!linkSheet || linkSheet.getLastRow() <= 1 || !userSheet || userSheet.getLastRow() <= 1) return "";
+  const rows = userSheet.getDataRange().getValues();
+  const linkRows = linkSheet.getDataRange().getValues();
+  const input = inputText.trim().toUpperCase();
+  for (let i = linkRows.length - 1; i >= 1; i--) {
+    const code = cleanCell(linkRows[i][1]).toUpperCase();
+    const expiresAt = new Date(linkRows[i][2]).getTime();
+    if (code !== input || cleanCell(linkRows[i][3]) !== "未使用" || !expiresAt || Date.now() > expiresAt) continue;
+    const userId = cleanCell(linkRows[i][0]);
+    const index = rows.findIndex((row, position) => position > 0 && cleanCell(row[0]) === userId);
+    if (index < 0) continue;
+    userSheet.getRange(index + 1, 12).setValue(lineUserId);
+    linkSheet.getRange(i + 1, 4).setValue("使用済み");
+    return getUserDisplayName(rows[index], userId);
+  }
+  return "";
+}
+
+function handleLineEvent(ss, userSheet, event, replyEnabled) {
+  const lineUserId = cleanCell(event && event.source && event.source.userId);
+  const replyToken = event && event.replyToken;
+  if (!lineUserId) return;
+  const isText = event.type === "message" && event.message && event.message.type === "text";
+
+  if (isText) {
+    const linkedName = tryLinkLineAccount(ss, userSheet, lineUserId, String(event.message.text || ""));
+    if (linkedName) {
+      replyLineMessage(replyToken, "✅ 【平工マッチング】LINE連携完了\n\n" + linkedName + " さんのアカウントとLINEの連携が成功しました！\n今後はメッセージが届いた際に通知をお届けします。" + (replyEnabled ? "\n通知の「返信する」ボタンから、LINEで返信できます。" : ""));
+      return;
+    }
+  }
+
+  const userRows = userSheet && userSheet.getLastRow() > 1 ? userSheet.getDataRange().getValues() : [];
+  // 返信できるのは、LINE を連携していて、利用できる状態のアカウントだけ
+  const accounts = userRows.slice(1).filter(row => cleanCell(row[11]) === lineUserId && row[6] === true);
+  if (!replyEnabled || (event.source.type && event.source.type !== "user") || !accounts.length) {
+    if (isText) replyLineMessage(replyToken, "⚠️ 有効な連携コードを確認できませんでした。\n\nサイトの「設定」で新しいLINE連携コードを発行し、10分以内に送信してください。");
+    return;
+  }
+
+  const cache = CacheService.getScriptCache();
+  const modeKey = "line-reply-" + lineUserId;
+  if (event.type === "postback") {
+    const data = parseLineData(event.postback && event.postback.data);
+    if (data.action === "cancel") {
+      cache.remove(modeKey);
+      replyLineMessage(replyToken, "返信をやめました。");
+      return;
+    }
+    if (data.action !== "reply") return;
+    const account = accounts.find(row => cleanCell(row[0]) === data.account);
+    const partner = account && findUserRow(userRows, data.partner);
+    if (!account || !partner) {
+      replyLineMessage(replyToken, "この相手には返信できません。サイトで確認してください。");
+      return;
+    }
+    cache.put(modeKey, JSON.stringify({ account: data.account, partner: data.partner }), LINE_REPLY_SECONDS);
+    replyLineMessage(replyToken, "✏️ " + getUserDisplayName(partner, data.partner) + " さんへの返信です。\n送りたい文章を、このトークに送ってください（10分以内）。", [lineQuickAction("やめる", "action=cancel")]);
+    return;
+  }
+
+  if (event.type !== "message") return;
+  if (!isText) {
+    replyLineMessage(replyToken, "LINEから送れるのは文字のメッセージだけです。画像はサイトから送ってください。");
+    return;
+  }
+  const text = String(event.message.text || "").trim();
+  if (["終了", "やめる", "キャンセル"].includes(text)) {
+    cache.remove(modeKey);
+    replyLineMessage(replyToken, "返信をやめました。");
+    return;
+  }
+  let target = null;
+  try { target = JSON.parse(cache.get(modeKey) || "null"); } catch (error) { target = null; }
+  if (!target || ["一覧", "返信"].includes(text)) {
+    const choices = lineRecentPartners(ss, userRows, accounts);
+    replyLineMessage(replyToken, choices.length
+      ? "だれに返信するかを下のボタンから選んでください。\n（いま送った文章は、まだ届けていません）"
+      : "返信できる相手がまだいません。サイトでチャットを始めてください。", choices);
+    return;
+  }
+  const account = accounts.find(row => cleanCell(row[0]) === target.account);
+  if (!account) {
+    cache.remove(modeKey);
+    replyLineMessage(replyToken, "連携の状態が変わったため、送れませんでした。");
+    return;
+  }
+  const result = sendMessageFromLine(ss, userRows, account, target.partner, text, cleanCell(event.message.id));
+  if (!result.ok) {
+    replyLineMessage(replyToken, "⚠️ 送れませんでした：" + result.reason);
+    return;
+  }
+  cache.put(modeKey, JSON.stringify(target), LINE_REPLY_SECONDS);
+  replyLineMessage(replyToken, "✅ " + result.partnerName + " さんに送りました。\n続けて送れます（10分以内）。", [lineQuickAction("終了", "action=cancel"), lineQuickAction("相手を変える", "", "一覧")]);
+}
+
+function lineQuickAction(label, data, text) {
+  return { type: "action", action: text ? { type: "message", label: label, text: text } : { type: "postback", label: label, data: data, displayText: label } };
+}
+
+// 最近やり取りした相手（シートと Firebase の両方）を、返信先の選択肢にする
+function lineRecentPartners(ss, userRows, accounts) {
+  const found = new Map();
+  const chatSheet = ss.getSheetByName("チャット");
+  const chatRows = chatSheet && chatSheet.getLastRow() > 1 ? getChatRows(chatSheet).slice(1) : [];
+  const blockSheet = ss.getSheetByName("ブロック");
+  let token = "";
+  try { token = getFirebaseAdminToken(); } catch (error) { console.error("Firebaseの相手を取得できませんでした", error); }
+  accounts.forEach(account => {
+    const accountId = cleanCell(account[0]);
+    const add = (partnerId, time) => {
+      if (!partnerId || partnerId === accountId || isBlockedBetween(blockSheet, accountId, partnerId)) return;
+      const key = accountId + "\n" + partnerId;
+      if (!found.has(key) || found.get(key).time < time) found.set(key, { account: accountId, partner: partnerId, time: time });
+    };
+    chatRows.forEach(row => {
+      const time = new Date(row[3]).getTime() || 0;
+      if (cleanCell(row[0]) === accountId) add(cleanCell(row[1]), time);
+      else if (cleanCell(row[1]) === accountId) add(cleanCell(row[0]), time);
+    });
+    if (!token) return;
+    try {
+      const inbox = firebaseDatabaseRequest(token, "get", "inbox/" + firebaseUserUid(accountId)) || {};
+      Object.keys(inbox).forEach(key => {
+        const message = inbox[key] || {};
+        add(cleanCell(message.from) === accountId ? cleanCell(message.to) : cleanCell(message.from), Number(message.sentAt) || 0);
+      });
+    } catch (error) {
+      console.error("Firebaseの相手を取得できませんでした", error);
+    }
+  });
+  return Array.from(found.values()).sort((a, b) => b.time - a.time)
+    .map(item => ({ item: item, row: findUserRow(userRows, item.partner), data: lineReplyData(item.account, item.partner) }))
+    .filter(entry => entry.row && entry.row[6] === true && entry.data.length <= 300)
+    .slice(0, LINE_PARTNER_CHOICES)
+    .map(entry => lineQuickAction((getUserDisplayName(entry.row, entry.item.partner) || entry.item.partner).slice(0, 20), entry.data));
+}
+
+// LINE から送った文章を、サイトのチャットとして保存して相手に知らせる
+function sendMessageFromLine(ss, userRows, senderRow, partnerId, text, lineMessageId) {
+  const fromUser = cleanCell(senderRow[0]);
+  const recipientRow = findUserRow(userRows, partnerId);
+  if (!recipientRow || recipientRow[6] !== true || cleanCell(recipientRow[0]) === fromUser) return { ok: false, reason: "相手のアカウントを利用できません" };
+  const toUser = cleanCell(recipientRow[0]);
+  if (!text || text.length > 2000) return { ok: false, reason: "文章は2000文字以内にしてください" };
+  if (isBlockedBetween(ss.getSheetByName("ブロック"), fromUser, toUser)) return { ok: false, reason: "ブロック中の相手には送れません" };
+  const sheetChat = ss.getSheetByName("チャット");
+  if (!sheetChat) return { ok: false, reason: "チャットを保存できません" };
+  const partnerName = getUserDisplayName(recipientRow, toUser);
+  const requestId = "line-" + (/^[A-Za-z0-9]{1,60}$/.test(lineMessageId) ? lineMessageId : Utilities.getUuid());
+  const cache = CacheService.getScriptCache();
+  const rateKey = "line-send-" + normalizeUserId(fromUser);
+  const sent = Number(cache.get(rateKey) || 0);
+  if (sent >= LINE_SEND_LIMIT_PER_10_MIN) return { ok: false, reason: "短時間に送りすぎています。少し待ってください" };
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: false, reason: "混み合っています。もう一度送ってください" };
+  try {
+    ensureChatColumns(sheetChat);
+    // LINE は同じ通信を送り直すことがあるので、二重に保存しない
+    if (chatMessageExists(sheetChat, fromUser, requestId)) return { ok: true, partnerName: partnerName };
+    const rowData = [fromUser, toUser, safeSheetText(text, 2000), new Date(), "unread", requestId, "active", "[]", ""];
+    appendChatRow(sheetChat, rowData);
+    const copy = ss.getSheetByName("chat-copy");
+    if (copy) {
+      try { ensureChatColumns(copy); appendChatRow(copy, rowData); } catch (error) { console.error("chat-copyへのバックアップ保存失敗", error); }
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  cache.put(rateKey, String(sent + 1), 600);
+
+  const senderName = getUserDisplayName(senderRow, fromUser);
+  const recipientLineId = cleanCell(recipientRow[11]);
+  if (recipientLineId) notifyLineNewMessage(recipientLineId, toUser, fromUser, senderName, text, 0);
+  sendAndroidPushNotification(ss, toUser, "平工マッチング：新着メッセージ", (senderName + " さんからメッセージが届きました：" + text).slice(0, 240), fromUser);
+  sendWebPushNotification(ss, toUser, fromUser, senderName, false);
+  return { ok: true, partnerName: partnerName };
+}
+
 // ===== 運営からのお知らせ =====
 // 公開中のお知らせを新しい順に返す
 function readAnnouncements(ss) {
@@ -4529,7 +4722,7 @@ function getWebPushServiceAccount() {
 
 // 通知の失敗でメッセージの送信が失敗にならないよう、エラーは記録するだけにする。
 // ロック画面に内容が出ないように、通知には送り主の名前だけを入れる
-function sendWebPushNotification(ss, toUserId, fromUserId, senderName) {
+function sendWebPushNotification(ss, toUserId, fromUserId, senderName, aboutPost) {
   try {
     const deviceSheet = ss.getSheetByName(WEB_PUSH_SHEET);
     if (!deviceSheet || deviceSheet.getLastRow() <= 1) return;
@@ -4543,7 +4736,7 @@ function sendWebPushNotification(ss, toUserId, fromUserId, senderName) {
     const endpoint = "https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(account.projectId) + "/messages:send";
     const content = {
       title: "平工マッチング",
-      body: (cleanCell(senderName) || "ほかのユーザー").slice(0, 60) + " さんからメッセージが届きました",
+      body: (cleanCell(senderName) || "ほかのユーザー").slice(0, 60) + (aboutPost ? " さんがあなたの募集にメッセージを送りました" : " さんからメッセージが届きました"),
       url: "chat.html#from=" + encodeURIComponent(cleanCell(fromUserId)),
       tag: "chat-" + base64UrlEncode(cleanCell(fromUserId)).slice(0, 80)
     };
@@ -4657,7 +4850,7 @@ function revokeAndroidDeviceToken(deviceSheet, userId, fcmToken) {
   });
 }
 
-function sendLineNotification(toUserId, messageText) {
+function sendLineNotification(toUserId, messageText, extraMessages) {
   if (!LINE_ACCESS_TOKEN || LINE_ACCESS_TOKEN.includes("ここに")) return;
 
   const url = "https://api.line.me/v2/bot/message/push";
@@ -4669,7 +4862,7 @@ function sendLineNotification(toUserId, messageText) {
         type: "text",
         text: messageText
       }
-    ]
+    ].concat(extraMessages || [])
   };
 
   const options = {
@@ -4689,7 +4882,7 @@ function sendLineNotification(toUserId, messageText) {
   }
 }
 
-function replyLineMessage(replyToken, messageText) {
+function replyLineMessage(replyToken, messageText, quickReplyItems) {
   if (!LINE_ACCESS_TOKEN || !replyToken) {
     console.log("エラー: アクセストークンまたはreplyTokenがありません");
     return;
@@ -4700,10 +4893,7 @@ function replyLineMessage(replyToken, messageText) {
   const payload = {
     replyToken: replyToken,
     messages: [
-      {
-        type: "text",
-        text: messageText
-      }
+      Object.assign({ type: "text", text: messageText }, quickReplyItems && quickReplyItems.length ? { quickReply: { items: quickReplyItems } } : {})
     ]
   };
 

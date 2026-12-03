@@ -140,7 +140,7 @@
         playSound();
         present({
             title: `${sender} さんからメッセージ`,
-            text: String(text || "画像が送信されました"),
+            text: heikoMessagePreview(text || "画像が送信されました").replace(/\s+/g, " "),
             open() {
                 localStorage.setItem("chatTarget", from);
                 if (sender !== "ほかのユーザー") localStorage.setItem("chatTargetName", sender);
@@ -430,7 +430,7 @@
                 { target: homeCard, title: "① Safariでこのサイトを開く", body: "iPhone・iPadでは、先にサイトをホーム画面に追加します（iOS 16.4以降）。\nLINEなどのアプリの中で開いているときは、Safariで開き直してください。" },
                 { title: "② 共有ボタンを押す", body: "Safariの共有ボタン（四角から上向きの矢印が出ているマーク）を押します。見当たらないときは「…」の中にあります。" },
                 { title: "③ ホーム画面に追加する", body: "出てきたメニューを下にたどって「ホーム画面に追加」を押し、右上の「追加」を押します。" },
-                { title: "④ 追加したアイコンから開く", body: "ホーム画面にできた「平工マッチング」を開きます。ログインを求められたらログインして、マイページに進みます。" },
+                { title: "④ 追加したアイコンから開く", body: "ホーム画面にできた「平工マッチング」を開きます。ログインを求められたらログインして、メニューの「設定」を開きます。" },
                 { target: settings, title: "⑤ 通知をオンにする", body: "この「通知設定」で「プッシュ通知をオンにする」を押し、確認が出たら「許可」を選びます。\n続きの案内は、同じ欄の「設定のしかたを見る」から見られます。" }
             ];
         }
@@ -467,15 +467,18 @@
 
     async function startPushGuide() {
         const key = await getVapidKey();
-        if (typeof window.startHeikoTour !== "function") await loadScript("tour.js?v=20261128a");
+        // 案内で指す欄は、先に開いておく
+        document.querySelectorAll("#settings-notify, #settings-home").forEach(item => { item.open = true; });
+        if (typeof window.startHeikoTour !== "function") await loadScript("tour.js?v=20261203b");
         window.startHeikoTour({ steps: pushGuideSteps(key), lastLabel: "閉じる",
             // 縦長の画面は、対象を上に寄せて下に吹き出しの場所を空ける
             scrollBlock: window.matchMedia("(max-aspect-ratio:1/1)").matches ? "start" : "center" });
     }
 
     function installProfileSettings() {
+        const slot = document.getElementById("slot-notify");
         const anchor = document.querySelector(".appearance-settings");
-        if (!anchor || document.getElementById("heiko-notify-settings")) return;
+        if ((!slot && !anchor) || document.getElementById("heiko-notify-settings")) return;
         const section = document.createElement("section");
         section.id = "heiko-notify-settings";
         section.className = "heiko-notify-settings";
@@ -486,7 +489,8 @@
             <button type="button" class="heiko-notify-button" id="heiko-push-button" data-no-busy hidden></button>
             <label class="heiko-notify-sound"><input type="checkbox" id="heiko-sound-toggle"> サイトを開いている間、通知音を鳴らす</label>
             <button type="button" class="heiko-notify-guide-button" id="heiko-push-guide-button" data-no-busy>設定のしかたを見る</button>`;
-        anchor.insertAdjacentElement("afterend", section);
+        if (slot) slot.appendChild(section);
+        else anchor.insertAdjacentElement("afterend", section);
         const status = section.querySelector("#heiko-push-status");
         const button = section.querySelector("#heiko-push-button");
         const sound = section.querySelector("#heiko-sound-toggle");
@@ -524,7 +528,7 @@
             render();
             // ほかの画面の「設定のしかた」から来たときは、そのまま案内を始める
             if (new URLSearchParams(location.search).get("pushguide") === "1") {
-                history.replaceState(null, "", location.pathname);
+                history.replaceState(null, "", `${location.pathname}?view=settings`);
                 setTimeout(() => startPushGuide().catch(error => console.warn("案内を開けませんでした", error)), 600);
             }
         });
@@ -541,7 +545,7 @@
         const box = document.createElement("div");
         box.className = "heiko-push-prompt";
         box.innerHTML = `<p><strong>通知をオンにしますか？</strong>サイトを閉じていても、新しいメッセージが届くと知らせます。</p>
-            <div>${needsHomeScreen ? "" : '<button type="button" class="heiko-push-prompt-on" data-no-busy>オンにする</button>'}<a href="profile.html?pushguide=1">設定のしかた</a><button type="button" class="heiko-push-prompt-later" data-no-busy>あとで</button></div>`;
+            <div>${needsHomeScreen ? "" : '<button type="button" class="heiko-push-prompt-on" data-no-busy>オンにする</button>'}<a href="profile.html?view=settings&pushguide=1">設定のしかた</a><button type="button" class="heiko-push-prompt-later" data-no-busy>あとで</button></div>`;
         card.insertAdjacentElement("beforebegin", box);
         box.querySelector(".heiko-push-prompt-later").addEventListener("click", () => { write(dismissedKey, "1"); box.remove(); });
         const onButton = box.querySelector(".heiko-push-prompt-on");
@@ -550,7 +554,7 @@
             onButton.textContent = "設定中…";
             try {
                 await enablePush();
-                box.querySelector("p").textContent = "通知をオンにしました。マイページでいつでもオフにできます。";
+                box.querySelector("p").textContent = "通知をオンにしました。「設定」でいつでもオフにできます。";
                 box.querySelector("div").remove();
             } catch (error) {
                 box.querySelector("p").textContent = error.message || "通知の設定に失敗しました";

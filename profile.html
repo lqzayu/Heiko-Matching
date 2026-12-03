@@ -490,14 +490,22 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&family=Noto+Sans+JP:wght@400..800&display=swap">
     <link rel="stylesheet" href="theme.css?v=20261128f">
-    <link rel="stylesheet" href="redesign.css?v=20261203a">
-    <script src="ui.js?v=20261128e"></script>
-    <script src="tour.js?v=20261128a" defer></script>
+    <link rel="stylesheet" href="redesign.css?v=20261203c">
+    <script src="ui.js?v=20261203c"></script>
+    <script src="tour.js?v=20261203b" defer></script>
     <script src="face-camera.js?v=20261118lazy"></script>
     <script src="online.js?v=20260917b" defer></script>
 </head>
 
 <body class="cur" data-page="profile">
+    <script>
+        (function () {
+            const query = new URLSearchParams(location.search);
+            const settings = query.get("view") === "settings" || query.get("pushguide") === "1";
+            document.body.dataset.view = settings ? "settings" : "mypage";
+            document.title = (settings ? "設定" : "マイページ") + " - 平工マッチング";
+        })();
+    </script>
     <header class="navbar">
         <div class="logo" onclick="location.href='main.html'">平工マッチング</div>
 
@@ -527,11 +535,11 @@
 
     <main class="container">
         <div class="profile-card">
-            <h2>プロフィール設定</h2>
+            <h2 id="profile-page-title">マイページ</h2>
 
-            <!-- 広い画面では、左：基本情報、右：そのほかの設定 の2列にする -->
+            <!-- 同じページを「マイページ」（プロフィールとユーザID）と「設定」（?view=settings）の2つの表示で使う -->
             <div class="profile-layout">
-            <section class="profile-col profile-col-basic" aria-label="基本情報">
+            <section class="profile-col profile-col-basic view-mypage" aria-label="基本情報">
             <div class="profile-image-group">
                 <img id="profile-icon" class="big-profile-icon"
                     src="avatar-default.svg" alt="プロフィール画像">
@@ -578,7 +586,7 @@
             <button class="btn-large" onclick="saveProfile()">設定を保存する</button>
             </section>
 
-            <div class="profile-col profile-col-settings">
+            <div class="profile-col profile-col-account view-mypage">
             <section class="profile-id-section" aria-labelledby="profile-id-title">
                 <h3 id="profile-id-title">ユーザID・パスワード</h3>
                 <p>ログインに使うIDです。画面に表示される「表示名」とは別です。</p>
@@ -591,35 +599,83 @@
                     <button type="button" class="profile-id-button is-wide" id="change-password" data-no-busy>パスワードを変更する</button>
                 </div>
             </section>
-            <section class="appearance-settings" aria-labelledby="appearance-settings-title">
-                <h3 id="appearance-settings-title">外観設定</h3>
-                <p>端末の設定に合わせるか、ライトモード・ダークモードを固定できます。</p>
-                <label for="theme-preference">表示テーマ</label>
-                <select id="theme-preference" onchange="applyThemePreference(this.value)">
-                    <option value="auto">自動（端末設定に合わせる）</option>
-                    <option value="light">ライトモード</option>
-                    <option value="dark">ダークモード</option>
-                </select>
-            </section>
-            <section class="profile-account-section" aria-labelledby="profile-account-title">
-            <h3 id="profile-account-title">ログイン・通知の連携</h3>
-            <div class="profile-account-actions">
-            <button class="btn-update-face" type="button" onclick="startFaceUpdate()">顔認証情報をアップデートする</button>
-            <button id="line-link-button" class="btn-large" type="button" onclick="createLineLinkCode()">LINE通知を連携する</button>
-            <button id="line-unlink-button" class="btn-delete-account" type="button" onclick="unlinkLineAccount()" style="display:none; margin-top:8px;">LINE連携を解除する</button>
-            <a id="line-add-friend-static" class="line-add-friend" target="_blank" rel="noopener" hidden>LINE公式アカウントを友だち追加</a>
-            <div id="line-link-status" style="margin-top:8px; color:#64748b; font-size:13px;" aria-live="polite">連携状態を確認中...</div>
-            <div id="line-link-result" style="display:none; margin:12px 0 4px; padding:14px; border-radius:12px; background:rgba(28,189,197,.1); color:var(--ui-ink,#1e293b); line-height:1.7;"></div>
+                <a class="settings-shortcut" href="profile.html?view=settings">通知・表示・アカウントの設定を開く <span aria-hidden="true">›</span></a>
             </div>
-            </section>
 
-            <div id="blocked-users-panel" style="margin-top:28px; padding-top:20px; border-top:1px solid var(--ui-line, rgba(0,0,0,0.08)); text-align:left;">
-                <h3 style="margin:0 0 12px; color:var(--ui-ink, #1e293b);">ブロック中のユーザー</h3>
-                <div id="blocked-users-list" style="color:var(--ui-muted, #64748b); font-size:13px;" data-skeleton="lines" data-count="2"></div>
-            </div>
-            <div class="profile-danger">
-                <button class="btn-delete-account" type="button" onclick="deleteAccount()">ユーザー情報を削除する</button>
-            </div>
+            <div class="settings-list view-settings">
+                <section class="settings-group" aria-labelledby="settings-group-notify">
+                    <h3 id="settings-group-notify">通知</h3>
+                    <details class="settings-item" id="settings-notify">
+                        <summary><span class="settings-icon" aria-hidden="true">🔔</span><span class="settings-text"><strong>プッシュ通知・通知音</strong><small>メッセージが届いたときの知らせ方</small></span></summary>
+                        <div class="settings-body">
+                            <div id="slot-notify"></div>
+                        </div>
+                    </details>
+                    <details class="settings-item" id="settings-line">
+                        <summary><span class="settings-icon" aria-hidden="true">💬</span><span class="settings-text"><strong>LINE通知の連携</strong><small>LINEでも新着メッセージを受け取る</small></span></summary>
+                        <div class="settings-body">
+                            <p>新しいメッセージを LINE で受け取れます。先に公式アカウントを友だち追加してから、連携コードを発行してください。</p>
+                            <a id="line-add-friend-static" class="line-add-friend" target="_blank" rel="noopener" hidden>LINE公式アカウントを友だち追加</a>
+                            <button id="line-link-button" class="btn-large" type="button" onclick="createLineLinkCode()">LINE通知を連携する</button>
+                            <button id="line-unlink-button" class="btn-delete-account" type="button" onclick="unlinkLineAccount()" style="display:none;">LINE連携を解除する</button>
+                            <div id="line-link-status" aria-live="polite">連携状態を確認中...</div>
+                            <div id="line-link-result" style="display:none; padding:14px; border-radius:12px; background:var(--ui-soft); color:var(--ui-ink); line-height:1.7;"></div>
+                        </div>
+                    </details>
+                </section>
+                <section class="settings-group" aria-labelledby="settings-group-view">
+                    <h3 id="settings-group-view">表示</h3>
+                    <details class="settings-item" id="settings-theme">
+                        <summary><span class="settings-icon" aria-hidden="true">🎨</span><span class="settings-text"><strong>外観（テーマ）</strong><small>ライトモード・ダークモード</small></span></summary>
+                        <div class="settings-body">
+                            <section class="appearance-settings" aria-label="外観設定">
+                                <p>端末の設定に合わせるか、ライトモード・ダークモードを固定できます。</p>
+                                <label for="theme-preference">表示テーマ</label>
+                                <select id="theme-preference" onchange="applyThemePreference(this.value)">
+                                    <option value="auto">自動（端末設定に合わせる）</option>
+                                    <option value="light">ライトモード</option>
+                                    <option value="dark">ダークモード</option>
+                                </select>
+                            </section>
+                        </div>
+                    </details>
+                    <details class="settings-item" id="settings-home">
+                        <summary><span class="settings-icon" aria-hidden="true">📱</span><span class="settings-text"><strong>ホーム画面に追加</strong><small>アプリのようにすぐ開けるようにする</small></span></summary>
+                        <div class="settings-body">
+                            <div id="slot-pwa"></div>
+                        </div>
+                    </details>
+                </section>
+                <section class="settings-group" aria-labelledby="settings-group-safety">
+                    <h3 id="settings-group-safety">安全とプライバシー</h3>
+                    <details class="settings-item" id="settings-face">
+                        <summary><span class="settings-icon" aria-hidden="true">🙂</span><span class="settings-text"><strong>顔認証</strong><small>顔の登録をやり直す</small></span></summary>
+                        <div class="settings-body">
+                            <p>顔認証でログインするときは、パスワードの入力も必要です。顔の登録をやり直す場合はこちらから行います。</p>
+                            <button class="btn-update-face" type="button" onclick="startFaceUpdate()">顔認証情報をアップデートする</button>
+                        </div>
+                    </details>
+                    <details class="settings-item" id="settings-block">
+                        <summary><span class="settings-icon" aria-hidden="true">🚫</span><span class="settings-text"><strong>ブロック中のユーザー</strong><small>ブロックの確認と解除</small></span></summary>
+                        <div class="settings-body">
+                            <div id="blocked-users-panel">
+                                <div id="blocked-users-list" data-skeleton="lines" data-count="2"></div>
+                            </div>
+                        </div>
+                    </details>
+                </section>
+                <section class="settings-group" aria-labelledby="settings-group-account">
+                    <h3 id="settings-group-account">アカウント</h3>
+                    <details class="settings-item" id="settings-delete">
+                        <summary><span class="settings-icon" aria-hidden="true">🗑️</span><span class="settings-text"><strong>アカウントの削除</strong><small>登録情報とデータを削除する</small></span></summary>
+                        <div class="settings-body">
+                            <div class="profile-danger">
+                                <p>アカウントを削除すると元に戻せません。チャットや画像は相手の画面からも消え、同じユーザIDでは再登録できなくなります。</p>
+                                <button class="btn-delete-account" type="button" onclick="deleteAccount()">ユーザー情報を削除する</button>
+                            </div>
+                        </div>
+                    </details>
+                </section>
             </div>
             </div>
         </div>
@@ -1645,11 +1701,12 @@
             }
 
             installUserIdSection();
+            if (document.body.dataset.view === "settings") document.getElementById("profile-page-title").textContent = "設定";
 
             // 管理者アカウントは顔認証を使えない
             if (currentUserId === "admin") {
-                const faceButton = document.querySelector(".btn-update-face");
-                if (faceButton) faceButton.hidden = true;
+                const faceItem = document.getElementById("settings-face");
+                if (faceItem) faceItem.hidden = true;
             }
 
             if (userName) document.getElementById("nickname-field").value = userName;

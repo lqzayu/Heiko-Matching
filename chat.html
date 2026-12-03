@@ -466,7 +466,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&family=Noto+Sans+JP:wght@400..800&display=swap">
     <link rel="stylesheet" href="theme.css?v=20261128f">
-    <link rel="stylesheet" href="redesign.css?v=20261203a">
+    <link rel="stylesheet" href="redesign.css?v=20261203c">
     <style id="chat-fixed-layout">
         html,
         body[data-page="chat"] {
@@ -557,7 +557,7 @@
             }
         }
     </style>
-    <script src="ui.js?v=20261128e"></script>
+    <script src="ui.js?v=20261203c"></script>
     <script src="online.js?v=20260917b" defer></script>
     <script>window.HEIKO_FIREBASE_CHAT_ENABLED = true;</script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
@@ -611,6 +611,10 @@
         <div class="chat-messages" id="message-list" data-skeleton="chat" data-count="5"></div>
 
         <div class="chat-input-area">
+            <div id="post-bar" class="reply-bar post-bar" hidden>
+                <div class="reply-bar-content"><span class="reply-quote-body"><strong>📌 この募集についてのチャット</strong><span id="post-bar-text"></span></span></div>
+                <button type="button" id="post-cancel" class="reply-cancel" aria-label="募集の情報を付けない" title="募集の情報を付けない" data-no-busy>×</button>
+            </div>
             <div id="reply-bar" class="reply-bar" hidden>
                 <div id="reply-bar-content" class="reply-bar-content" aria-live="polite"></div>
                 <button type="button" id="reply-cancel" class="reply-cancel" aria-label="返信をやめる" title="返信をやめる" data-no-busy>×</button>
@@ -678,6 +682,7 @@
         let firebaseReady = false;
         let firebaseSetupRequest = null;
         let messageSendInProgress = false;
+        let pendingPost = null;          // 募集カードから開いたときの、募集の抜き出し
         let replyTarget = null;          // 返信しようとしているメッセージ
         let messageById = new Map();     // 引用表示と元の場所への移動に使う
 
@@ -802,7 +807,22 @@
                     const bubble = document.createElement("div");
                     bubble.className = `message-bubble ${msg.from === myEmail ? "msg-my" : "msg-partner"}`;
                     if (msg.isUnsent) bubble.classList.add("is-unsent");
-                    bubble.innerText = msg.text || "";
+                    const postRef = msg.isUnsent ? null : heikoParsePostRef(msg.text);
+                    if (postRef) {
+                        const card = document.createElement("span");
+                        card.className = "post-ref";
+                        const label = document.createElement("strong");
+                        label.textContent = msg.from === myEmail ? "📌 募集へのチャット" : "📌 あなたの募集へのチャット";
+                        const quote = document.createElement("span");
+                        quote.textContent = postRef.snippet;
+                        card.append(label, quote);
+                        const body = document.createElement("span");
+                        body.textContent = postRef.body;
+                        bubble.append(card, body);
+                        bubble.classList.add("has-post-ref");
+                    } else {
+                        bubble.innerText = msg.text || "";
+                    }
                     wrapper.appendChild(bubble);
                 }
                 if (Array.isArray(msg.attachments) && msg.attachments.length > 0 && !msg.isUnsent) {
@@ -917,6 +937,23 @@
             return reasons[(input || "").trim()] || "";
         }
 
+        // ---------- 募集からのチャット ----------
+        function loadPendingPost() {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem("heiko-chat-post") || "null"); } catch (error) { saved = null; }
+            pendingPost = saved && saved.to === targetEmail && saved.snippet && Date.now() - saved.at < 30 * 60 * 1000 ? saved : null;
+            showPostBar();
+        }
+        function showPostBar() {
+            document.getElementById("post-bar").hidden = !pendingPost;
+            document.getElementById("post-bar-text").textContent = pendingPost ? pendingPost.snippet : "";
+        }
+        function clearPendingPost() {
+            pendingPost = null;
+            localStorage.removeItem("heiko-chat-post");
+            showPostBar();
+        }
+
         // ---------- 特定のメッセージへの返信 ----------
         const REPLY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 8V4l-7 7 7 7v-4c5 0 8.5 1.6 11 5-1-5-4-10-11-11Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 
@@ -926,7 +963,7 @@
         }
 
         function replySnippet(message) {
-            const text = String(message.text || "").replace(/\s+/g, " ").trim();
+            const text = heikoMessagePreview(message.text).replace(/\s+/g, " ").trim();
             if (text) return text.slice(0, 120);
             return Array.isArray(message.attachments) && message.attachments.length ? "画像" : "メッセージ";
         }
@@ -1510,6 +1547,8 @@
 
         document.getElementById("block-user-btn").addEventListener("click", blockCurrentUser);
         document.getElementById("reply-cancel").addEventListener("click", () => setReplyTarget(null));
+        document.getElementById("post-cancel").addEventListener("click", clearPendingPost);
+        loadPendingPost();
         document.addEventListener("keydown", event => {
             if (event.key === "Escape" && replyTarget && !event.isComposing && !openMessageActionMenu) setReplyTarget(null, false);
         });
@@ -1577,14 +1616,17 @@
             const textInput = document.getElementById("message-input");
             const sendBtn = document.getElementById("send-btn");
             const listDiv = document.getElementById("message-list");
-            const text = textInput.value.trim();
+            const typedText = textInput.value.trim();
             const outgoingAttachments = selectedAttachments.map(attachment => ({
                 name: attachment.name,
                 type: attachment.type,
                 data: attachment.data
             }));
 
-            if (!text && outgoingAttachments.length === 0) return;
+            if (!typedText && outgoingAttachments.length === 0) return;
+            const post = pendingPost;
+            const text = post ? heikoWithPostRef(post.snippet, typedText || "（画像を送りました）") : typedText;
+            if (text.length > 2000) { alert("募集の情報を付けると2000文字を超えます。文章を短くしてください"); return; }
             messageSendInProgress = true;
             if (!pendingSendRequestId) pendingSendRequestId = createRequestId();
             const replying = replyTarget;
@@ -1598,7 +1640,7 @@
 
             const tempBubble = document.createElement("div");
             tempBubble.className = "message-bubble msg-my temp-msg";
-            tempBubble.innerText = text || "画像を送信中...";
+            tempBubble.innerText = typedText || "画像を送信中...";
             if (replying) {
                 const quote = document.createElement("div");
                 quote.className = "reply-quote is-temp";
@@ -1642,6 +1684,7 @@
                 pendingSendRequestId = "";
                 selectedAttachments = [];
                 renderAttachmentPreview();
+                if (post) clearPendingPost();
                 if (outgoingAttachments.length > 0 || !firebaseReady) await loadMessages();
             } catch (e) {
                 if (firebaseReady && outgoingAttachments.length === 0) {
@@ -1651,6 +1694,7 @@
                         await postChat({ mode: "sendMessage", from: myEmail, to: targetEmail, text: text, requestId: pendingSendRequestId, replyTo, attachments: [] });
                         pendingSendRequestId = "";
                         tempBubble.remove();
+                        if (post) clearPendingPost();
                         await loadMessages();
                         return;
                     } catch (fallbackError) {
@@ -1659,7 +1703,7 @@
                 }
                 alert("送信できませんでした: " + (e.message || "通信エラー"));
                 tempBubble.remove();
-                textInput.value = text;
+                textInput.value = typedText;
                 if (replying && !replyTarget) {
                     const keepRequestId = pendingSendRequestId;
                     setReplyTarget(replying, false);
