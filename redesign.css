@@ -268,12 +268,49 @@ html body .news-gallery button { display:block; width:100%; min-height:0; margin
 .news-gallery img { display:block; width:100%; max-height:320px; object-fit:contain; }
 .news-gallery.is-multi img { height:110px; object-fit:cover; }
 .news-item { flex-shrink:0; }
-.heiko-tour-extra .news-gallery { margin:0 0 14px; }
-.heiko-tour-extra .news-gallery img { max-height:34vh; }
+/* 見出しと下のボタンは固定し、中身だけを1か所でスクロールする */
+.heiko-tour-pop.has-extra, .heiko-tour-pop.is-wide { display:flex; flex-direction:column; max-height:calc(100dvh - 32px); box-sizing:border-box; }
+.heiko-tour-pop.has-extra > *, .heiko-tour-pop.is-wide > * { flex-shrink:0; }
+.heiko-tour-pop.has-extra .heiko-tour-arrow, .heiko-tour-pop.is-wide .heiko-tour-arrow { position:absolute; }
+.heiko-tour-pop.has-extra .heiko-tour-content, .heiko-tour-pop.is-wide .heiko-tour-content { flex:0 1 auto; display:flex; flex-direction:column; min-height:0; margin:0 0 14px; overflow-y:auto; overscroll-behavior:contain; }
+.heiko-tour-pop.has-extra .heiko-tour-content > *, .heiko-tour-pop.is-wide .heiko-tour-content > * { flex-shrink:0; }
+.heiko-tour-pop.has-extra .heiko-tour-body, .heiko-tour-pop.is-wide .heiko-tour-body { max-height:none; overflow:visible; margin:0; }
+/* 縦長の画面では、画像を先に見せる */
+.heiko-tour-pop.has-extra .heiko-tour-extra { order:-1; margin:0 0 12px; }
+.heiko-tour-extra .news-gallery { margin:0; }
+.heiko-tour-extra .news-gallery img { max-height:32vh; }
 .heiko-tour-extra .news-gallery.is-multi img { height:90px; }
-.heiko-tour-pop.has-extra { max-height:calc(100dvh - 24px); overflow-y:auto; overscroll-behavior:contain; }
-.heiko-tour-pop.has-extra .heiko-tour-body { max-height:24vh; overflow-y:auto; }
+/* 横長の画面では、左に本文・右に画像を並べる */
+.heiko-tour-pop.has-extra.is-roomy .heiko-tour-content { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:24px; overflow:hidden; }
+.heiko-tour-pop.has-extra.is-roomy .heiko-tour-body { max-height:calc(100dvh - 240px); overflow-y:auto; overscroll-behavior:contain; }
+.heiko-tour-pop.has-extra.is-roomy .heiko-tour-extra { order:0; margin:0; max-height:calc(100dvh - 240px); overflow-y:auto; overscroll-behavior:contain; }
+.heiko-tour-pop.is-roomy .heiko-tour-extra .news-gallery img { max-height:min(520px, calc(100dvh - 244px)); }
+.heiko-tour-pop.is-roomy .heiko-tour-extra .news-gallery.is-multi { grid-template-columns:repeat(2, minmax(0,1fr)); }
+.heiko-tour-pop.is-roomy .heiko-tour-extra .news-gallery.is-multi img { height:min(220px, 30vh); }
+@media (min-width:769px) and (orientation:landscape) {
+  html body dialog.news-dialog { width:min(880px, calc(100vw - 48px)); }
+  .news-item.has-gallery { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto auto 1fr; column-gap:18px; }
+  .news-item.has-gallery > :not(.news-gallery) { grid-column:1; }
+  .news-item.has-gallery > .news-gallery { grid-column:2; grid-row:1 / span 3; margin:0; align-self:start; }
+}
 html body dialog.news-viewer { width:100vw; height:100dvh; max-width:100vw; max-height:100dvh; margin:0; padding:56px 12px 24px; border:0; background:rgba(8,14,22,.94); box-sizing:border-box; cursor:zoom-out; }
 html body dialog.news-viewer[open] { display:flex; align-items:center; justify-content:center; }
 .news-viewer img { max-width:100%; max-height:100%; object-fit:contain; }
 html body .news-viewer button.news-viewer-close { position:absolute; top:12px; right:12px; width:40px; height:40px; min-height:40px; margin:0; padding:0; border:0; border-radius:50%; background:#fff; color:#111; font-size:22px; cursor:pointer; }
+
+/* ===== 画面の上に重ねて表示している間は、裏の画面を動かさない ===== */
+html.heiko-scroll-locked { overflow:hidden!important; }
+
+/* ===== 管理者ページ：項目を折りたたむ ===== */
+html body[data-page="admin"] .dashboard-grid { gap:12px; }
+html body[data-page="admin"] details.panel { padding:0 22px; }
+html body[data-page="admin"] details.panel[open] { padding-bottom:22px; }
+html body[data-page="admin"] details.panel > summary.panel-head { display:flex; align-items:center; gap:12px; margin:0; padding:16px 0; border:0; list-style:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+html body[data-page="admin"] details.panel > summary.panel-head::-webkit-details-marker { display:none; }
+html body[data-page="admin"] details.panel > summary.panel-head > div { flex:1; min-width:0; }
+html body[data-page="admin"] details.panel > summary.panel-head h2 { margin:0; padding:0; border:0; }
+html body[data-page="admin"] details.panel > summary.panel-head::after { content:""; flex:0 0 auto; width:9px; height:9px; margin:0 4px; border-right:2px solid var(--ui-muted); border-bottom:2px solid var(--ui-muted); transform:rotate(45deg); transition:transform .2s ease; }
+html body[data-page="admin"] details.panel[open] > summary.panel-head { margin-bottom:14px; border-bottom:1px solid var(--ui-line); }
+html body[data-page="admin"] details.panel[open] > summary.panel-head::after { transform:rotate(225deg); }
+html body[data-page="admin"] details.panel:not([open]) .panel-note { display:none; }
+@media (max-width:768px) { html body[data-page="admin"] details.panel { padding-left:16px; padding-right:16px; } }

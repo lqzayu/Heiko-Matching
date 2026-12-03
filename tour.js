@@ -34,8 +34,10 @@
                 <div class="heiko-tour-arrow"></div>
                 <p class="heiko-tour-count"></p>
                 <h3 id="heiko-tour-title"></h3>
-                <p class="heiko-tour-body"></p>
-                <div class="heiko-tour-extra"></div>
+                <div class="heiko-tour-content">
+                    <p class="heiko-tour-body"></p>
+                    <div class="heiko-tour-extra"></div>
+                </div>
                 <div class="heiko-tour-actions">
                     <button type="button" class="heiko-tour-skip">スキップ</button>
                     <span class="heiko-tour-spacer"></span>
@@ -78,6 +80,9 @@
         extra.textContent = "";
         if (step.extra) extra.appendChild(step.extra());
         pop.classList.toggle("has-extra", Boolean(step.extra));
+        pop.classList.toggle("is-wide", Boolean(step.wide));
+        root.querySelector(".heiko-tour-content").scrollTop = 0;
+        root.querySelector(".heiko-tour-body").scrollTop = 0;
         root.querySelector(".heiko-tour-back").hidden = index === 0;
         root.querySelector(".heiko-tour-next").textContent = index === list.length - 1 ? (options.lastLabel || "はじめる") : "次へ";
         if (current && options.scrollBlock === "start") current.style.scrollMarginTop = "20px";
@@ -91,7 +96,10 @@
     function place() {
         if (!root) return;
         const vw = window.innerWidth, vh = window.innerHeight, gap = 14, pad = 8;
-        const pw = Math.min(340, vw - 32);
+        // 部品を指さない大きめの吹き出し（お知らせなど）は、横長の画面では幅を広げる
+        const roomy = !current && pop.classList.contains("is-wide") && vw >= 769 && vw > vh;
+        pop.classList.toggle("is-roomy", roomy);
+        const pw = Math.min(roomy ? (pop.classList.contains("has-extra") ? 920 : 600) : 340, vw - 32);
         pop.style.width = pw + "px";
         if (!current) {
             spot.style.cssText = `left:${vw / 2}px; top:${vh / 2}px; width:0; height:0;`;

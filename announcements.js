@@ -156,7 +156,7 @@
             body.textContent = item.body;
             row.append(date, title, body);
             const gallery = buildGallery(item);
-            if (gallery) row.appendChild(gallery);
+            if (gallery) { row.appendChild(gallery); row.classList.add("has-gallery"); }
             list.appendChild(row);
         });
         const close = () => {
@@ -196,7 +196,8 @@
         const steps = shown.map(item => ({
             title: `📢 ${item.title}`,
             body: `${formatDate(item.time)}　${senderLabel(item)}\n\n${item.body}`,
-            extra: buildGallery(item) ? () => buildGallery(item) : undefined
+            extra: buildGallery(item) ? () => buildGallery(item) : undefined,
+            wide: true
         }));
         const rest = fresh.length - shown.length;
         steps.push({

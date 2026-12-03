@@ -173,6 +173,100 @@ function releaseHeikoPush() {
 }
 
 // 選択欄のプルダウンを、ブラウザやOSによらない独自の見た目にする
+// 画面の上に重ねて表示している間は、裏の画面をスクロールも操作もできないようにする
+function installHeikoOverlayLock() {
+    if (window.__heikoOverlayLock) return;
+    window.__heikoOverlayLock = true;
+    const root = document.documentElement;
+    // 下にあるものから順。後ろの種類ほど手前に表示される
+    const LAYERS = [".heiko-tour:not(.is-out)", "#cropModal", "#faceModal", "#usage-guide.is-open", ".temp-password-overlay.is-open", ".image-viewer", "dialog[open]"];
+    let locked = false, inerted = [], startX = 0, startY = 0;
+
+    const shown = element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden";
+    function topOverlay() {
+        for (let i = LAYERS.length - 1; i >= 0; i--) {
+            const found = Array.from(document.querySelectorAll(LAYERS[i])).filter(shown);
+            if (found.length) return found[found.length - 1];
+        }
+        return null;
+    }
+
+    // 重ねた画面の中に、その向きへまだ動かせる場所があるときだけスクロールを通す
+    function canScroll(target, dx, dy) {
+        if (!(target instanceof Element)) return false;
+        const overlay = target.closest(".hs-panel") || topOverlay();
+        if (!overlay || !overlay.contains(target)) return false;
+        const vertical = Math.abs(dy) >= Math.abs(dx);
+        for (let element = target; element; element = element.parentElement) {
+            const style = getComputedStyle(element);
+            const overflow = vertical ? style.overflowY : style.overflowX;
+            const size = vertical ? element.scrollHeight - element.clientHeight : element.scrollWidth - element.clientWidth;
+            if (/(auto|scroll)/.test(overflow) && size > 1) {
+                const position = vertical ? element.scrollTop : element.scrollLeft;
+                const delta = vertical ? dy : dx;
+                if ((delta < 0 && position > 0) || (delta > 0 && position < size - 1)) return true;
+            }
+            if (element === overlay) break;
+        }
+        return false;
+    }
+
+    function onWheel(event) {
+        if (!event.ctrlKey && event.cancelable && !canScroll(event.target, event.deltaX, event.deltaY)) event.preventDefault();
+    }
+    function onTouchStart(event) {
+        if (event.touches.length === 1) { startX = event.touches[0].clientX; startY = event.touches[0].clientY; }
+    }
+    function onTouchMove(event) {
+        if (event.touches.length !== 1 || !event.cancelable) return; // 2本指の拡大はそのまま
+        if (event.target instanceof Element && event.target.closest('input[type="range"]')) return;
+        const dx = startX - event.touches[0].clientX, dy = startY - event.touches[0].clientY;
+        startX = event.touches[0].clientX;
+        startY = event.touches[0].clientY;
+        if ((dx || dy) && !canScroll(event.target, dx, dy)) event.preventDefault();
+    }
+
+    // dialog 以外の重ね表示では、裏の部品をキーボードでも押せないようにする
+    function setInert(overlay) {
+        const next = [];
+        if (overlay && overlay.tagName !== "DIALOG") {
+            let keep = overlay;
+            while (keep.parentElement && keep.parentElement !== document.body) keep = keep.parentElement;
+            if (keep.parentElement === document.body) {
+                Array.from(document.body.children).forEach(child => {
+                    if (child !== keep && !child.matches("script, style, .hs-panel, dialog") && (!child.inert || inerted.includes(child))) next.push(child);
+                });
+            }
+        }
+        inerted.forEach(element => { if (!next.includes(element)) element.inert = false; });
+        next.forEach(element => { element.inert = true; });
+        inerted = next;
+    }
+
+    function update() {
+        const overlay = topOverlay();
+        setInert(overlay);
+        if (Boolean(overlay) === locked) return;
+        locked = Boolean(overlay);
+        root.classList.toggle("heiko-scroll-locked", locked);
+        const method = locked ? "addEventListener" : "removeEventListener";
+        document[method]("wheel", onWheel, { passive: false, capture: true });
+        document[method]("touchstart", onTouchStart, { passive: true, capture: true });
+        document[method]("touchmove", onTouchMove, { passive: false, capture: true });
+    }
+
+    let queued = false;
+    function schedule() {
+        if (queued) return;
+        queued = true;
+        setTimeout(() => { queued = false; update(); }, 30);
+    }
+    new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "open", "hidden", "aria-hidden"] });
+    // 開閉のアニメーションが終わってから見えなくなるものもある
+    document.addEventListener("transitionend", schedule, true);
+    update();
+}
+
 function installHeikoDropdown() {
     if (document.getElementById("heiko-dropdown-script")) return;
     const script = document.createElement("script");
@@ -1499,6 +1593,7 @@ function installMenuButtonAccessibility() {
 
 document.addEventListener("DOMContentLoaded", () => {
     installHeikoDropdown();
+    installHeikoOverlayLock();
     fillSkeletonPlaceholders();
     updateMypageSub();
     installHeikoMotion();

@@ -572,7 +572,11 @@ function doPost(e) {
 
       const recruitRows = sheetRecruit && sheetRecruit.getLastRow() > 1 ? sheetRecruit.getDataRange().getValues() : [];
       let posts = [];
+      const overviewNow = Date.now();
       for (let j = 1; j < recruitRows.length; j++) {
+        // 表示時間が終わった募集はシートに残るが、管理画面には出さない
+        const postedAt = new Date(recruitRows[j][4]).getTime();
+        if (Number.isNaN(postedAt) || overviewNow >= postedAt + normalizeRecruitmentDuration(recruitRows[j][7]) * 60 * 1000) continue;
         posts.push({
           rowIndex: j + 1,
           name: recruitRows[j][0],
