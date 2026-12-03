@@ -1,0 +1,169 @@
+/* ===== UI の試験的な刷新（2026-12-03） =====
+   参考ページの「形」だけを取り入れる：平らな面・柔らかい影の角丸カード・丸いボタンと入力欄・
+   3列のホーム画面・アイコンが重なる募集カード・スマホ上部の文字つきアイコン。
+   色は theme.css の指定（--ui-*）をそのまま使う。
+   元に戻すとき：このファイルと、各ページの redesign.css を読み込む1行を削除する
+   （適用前の状態は git のタグ backup/before-urucamo） */
+
+html body { --rd-radius:16px; --rd-shadow:0 4px 12px rgba(54,59,76,.13); --rd-shadow-hover:0 10px 24px rgba(54,59,76,.18); }
+html[data-theme="dark"] body { --rd-shadow:0 4px 14px rgba(0,0,0,.34); --rd-shadow-hover:0 12px 28px rgba(0,0,0,.45); }
+
+/* ---------- カード：ぼかしやグラデーションをやめて、平らな面と柔らかい影にする ---------- */
+html body[data-page] :is(.user-card, .panel, .dm-card, .ev-card, .jm-rec-details, .jm-score-box, .jm-card, .ai-profile, .ai-chat-card, .se-strip, .reaction-box, .sidebar-form, .login-card, .profile-card, .heiko-push-prompt, .usage-step-card, .chat-container) {
+ background:var(--ui-paper)!important; border:0!important; border-radius:var(--rd-radius)!important; box-shadow:var(--rd-shadow)!important;
+ backdrop-filter:none!important; -webkit-backdrop-filter:none!important;
+}
+html body[data-page="main"] #my-post-area { background:var(--ui-paper)!important; border:0!important; border-radius:var(--rd-radius)!important; box-shadow:var(--rd-shadow)!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+html body[data-page] :is(.user-card, .ev-card, .jm-card):hover { box-shadow:var(--rd-shadow-hover)!important; }
+html body[data-page="profile"] .profile-col-settings > :is(.profile-id-section, .heiko-notify-settings, .appearance-settings, .heiko-pwa-install-card, .profile-account-section, #blocked-users-panel) {
+ background:var(--ui-paper)!important; border:0!important; border-radius:var(--rd-radius)!important; box-shadow:var(--rd-shadow)!important;
+}
+html body[data-page="profile"] .profile-col-basic { background:var(--ui-paper); border:0; border-radius:var(--rd-radius); box-shadow:var(--rd-shadow); backdrop-filter:none; -webkit-backdrop-filter:none; }
+@media (min-width:1000px) { html body[data-page="profile"] .profile-card { box-shadow:none!important; background:transparent!important; } }
+@media (max-width:999px) {
+ html body[data-page="profile"] .profile-card { box-shadow:none!important; background:transparent!important; }
+ html body[data-page="profile"] .profile-col-basic { border:0!important; box-shadow:var(--rd-shadow)!important; background:var(--ui-paper)!important; }
+}
+/* 管理者の注意の枠は、目印の線を残す */
+html body[data-page="admin"] .panel.danger-panel { border:1px solid var(--ui-danger)!important; }
+
+/* ---------- 入力欄：丸いピル型、細い枠 ---------- */
+html body[data-page] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+html body[data-page] .hs > button.hs-trigger,
+html body[data-page] select {
+ border:1px solid var(--ui-line)!important; border-radius:999px!important; background:var(--ui-paper)!important; box-shadow:none!important; min-height:44px;
+}
+html body[data-page] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]) { padding-left:18px!important; }
+html body[data-page] textarea { border:1px solid var(--ui-line)!important; border-radius:var(--rd-radius)!important; background:var(--ui-paper)!important; box-shadow:none!important; }
+html body[data-page] :is(input:not([type="checkbox"]):not([type="radio"]), textarea):focus, html body[data-page] .hs.is-open > button.hs-trigger { border-color:var(--ui-green)!important; box-shadow:0 0 0 3px color-mix(in srgb, var(--ui-green) 18%, transparent)!important; }
+html body[data-page] input.search-input { padding-left:52px!important; min-height:48px; font-size:15px; font-weight:600; }
+html body[data-page] .table-school-events :is(input, select), html body[data-page] .table-school-events .hs > button.hs-trigger { border-radius:10px!important; }
+
+/* ---------- ボタン：丸いピル型 ---------- */
+html body[data-page] :is(.btn-search, .btn-submit-primary, .btn-large, .btn-match, .btn-send, .btn-reload, .btn-attach, .btn-card-action, .btn-quick-reaction, .btn-action-ban, .btn-action-unban, .btn-action-reset, .btn-action-delete, .btn-delete-account, .btn-delete-history, .btn-update-face, .profile-id-button, .heiko-notify-button, .user-id-submit, .user-id-cancel, .terms-confirm, .partner-delete-button, .arrow-badge, .se-sub-button, .reaction-chat, .reaction-more, .my-post-create, .heiko-recruit-post, .heiko-jm-promo-link, .jm-kubun-link, .ev-nav-button, .login-contact-btn, .line-add-friend, .jm-rec-pick, .jm-rec-summary-action, .heiko-tour-back, .heiko-tour-next, #face-login-btn, #face-register-btn),
+html body[data-page] :is(.profile-account-actions, .heiko-pwa-install-card, .heiko-push-prompt, .chat-header-actions, .login-body, #my-post-content) button {
+ border-radius:999px!important; font-weight:700;
+}
+html body[data-page] :is(.btn-search, .btn-submit-primary, .btn-large, .btn-match) { min-height:48px; font-size:15px!important; box-shadow:none!important; }
+/* 脇役のボタンは、白い面に細い枠 */
+html body[data-page] :is(.btn-card-action, .btn-quick-reaction, .profile-id-button, .se-sub-button, .ev-nav-button, .reaction-chat, .reaction-more, #face-login-btn, #face-register-btn) {
+ background:var(--ui-paper)!important; border:1px solid var(--ui-line)!important; box-shadow:none!important;
+}
+html body[data-page] :is(.profile-id-button, #face-login-btn, #face-register-btn) { min-height:44px; }
+html body[data-page] .profile-account-actions .btn-update-face { background:var(--ui-paper)!important; border:1px solid var(--ui-line)!important; border-radius:999px!important; }
+html body[data-page] .login-contact-btn { background:var(--ui-paper)!important; }
+
+/* 印・タグも丸くする */
+html body[data-page] :is(.user-badge, .tag-badge, .countdown-badge, .my-post-live, .se-strip-when) { border-radius:999px!important; }
+html body[data-page] .tag-badge { padding:5px 12px!important; font-size:12px; }
+
+/* ---------- 左のメニュー（横長の画面）：平らな面、丸い項目、今いる場所は太字と淡い背景 ---------- */
+@media (min-width:769px) and (min-aspect-ratio:1/1) {
+ html body:has(> .navbar) .navbar { background:var(--ui-paper)!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+ html body:has(> .navbar) .navbar :is(.nav-links, .nav-secondary) > :is(.nav-item, .btn-logout),
+ html body:has(> .navbar) .navbar .heiko-page-refresh.is-side-nav { border-radius:999px!important; min-height:44px; padding-top:9px!important; padding-bottom:9px!important; font-weight:500!important; }
+ html body:has(> .navbar) .navbar .nav-links > .nav-item.active { background:var(--ui-soft)!important; font-weight:800!important; }
+ html body:has(> .navbar) .navbar .nav-links > .nav-item.active::before { display:none!important; }
+ html body:has(> .navbar) .navbar .nav-links { gap:2px!important; row-gap:2px!important; }
+}
+@media (min-width:1200px) and (min-aspect-ratio:1/1) {
+ html body:has(> .navbar) { --heiko-side-w:256px; }
+ html body:has(> .navbar) .navbar :is(.nav-links, .nav-secondary) > :is(.nav-item, .btn-logout),
+ html body:has(> .navbar) .navbar .heiko-page-refresh.is-side-nav { font-size:15px!important; padding-left:14px!important; padding-right:14px!important; }
+}
+
+/* ---------- ホーム：左メニュー・中央の一覧・右の補助、の3列 ---------- */
+@media (min-width:1200px) and (min-aspect-ratio:1/1) {
+ html body[data-page="main"] main.container { display:grid!important; grid-template-columns:minmax(0,1fr) 300px; gap:0!important; align-items:stretch; width:100%!important; max-width:1180px!important; margin:0 auto!important; padding:0!important; }
+ html body[data-page="main"] main.container > .main-area { grid-column:1; grid-row:1; min-width:0; padding:24px 28px 48px; border-right:1px solid var(--ui-line); }
+ html body[data-page="main"] main.container > .sidebar { grid-column:2; grid-row:1; width:auto!important; max-width:none!important; margin:0!important; padding:24px 20px 40px!important; align-self:start; position:static!important; display:flex; flex-direction:column; gap:20px; }
+ html body[data-page="main"] .main-content { padding:0!important; }
+}
+
+/* ---------- 見出し：短い一言と、太い見出し ---------- */
+html body[data-page="main"] #search-area::before { content:"いっしょに勉強する仲間を探そう"; color:var(--ui-ink); font-size:12px; font-weight:800; letter-spacing:.02em; margin-bottom:2px; }
+html body[data-page="main"] #search-area h1 { font-size:22px!important; letter-spacing:-.01em; }
+html body[data-page="main"] #search-area > div:first-child { margin-bottom:16px!important; }
+html body[data-page="main"] .se-strip-head h2 { font-size:15px; }
+html body[data-page="main"] .se-strip-item a { border-radius:12px!important; }
+
+/* ---------- 募集カード：上に帯、丸いアイコンを重ねる ---------- */
+html body[data-page="main"] #user-list { display:grid!important; grid-template-columns:repeat(auto-fill, minmax(min(100%, 300px), 1fr))!important; gap:16px!important; align-items:stretch; }
+html body[data-page="main"] #user-list > .user-card { display:flex; flex-direction:column; min-height:0; padding:0 16px 16px!important; overflow:hidden; }
+html body[data-page="main"] #user-list > .user-card::before { content:""!important; display:block!important; position:static!important; inset:auto!important; width:auto!important; height:64px!important; opacity:1!important; transform:none!important; border:0!important; border-radius:0!important; box-shadow:none!important; order:-3; flex:0 0 64px; margin:0 -16px; background:linear-gradient(135deg, var(--ui-soft), color-mix(in srgb, var(--ui-green) 24%, var(--ui-soft)))!important; }
+html body[data-page="main"] #user-list > .user-card::after { display:none!important; }
+html body[data-page="main"] #user-list > .user-card > .user-card-person { order:-2; position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin:-30px 0 6px!important; }
+html body[data-page="main"] #user-list .user-card-avatar { flex:0 0 60px; width:60px; height:60px; border:3px solid var(--ui-paper); box-sizing:border-box; font-size:22px; }
+html body[data-page="main"] #user-list .user-card-person h3 { margin:0; font-size:16px; font-weight:800; }
+/* 区分と残り時間は、帯の右上に載せる */
+html body[data-page="main"] #user-list > .user-card > div:first-child { order:-1; flex-wrap:wrap; gap:6px; margin:0 0 8px!important; }
+html body[data-page="main"] #user-list > .user-card > div:first-child .countdown-badge { position:absolute; top:12px; right:12px; margin:0; }
+html body[data-page="main"] #user-list > .user-card > p { margin:0 0 10px; font-size:14px; line-height:1.7; }
+html body[data-page="main"] #user-list .quick-reaction-area { margin-top:auto; padding-top:10px; }
+html body[data-page="main"] #user-list .quick-reaction-row { gap:6px; flex-wrap:wrap; }
+html body[data-page="main"] #user-list .btn-quick-reaction { min-height:34px; padding:6px 10px; font-size:12px; }
+html body[data-page="main"] #user-list .btn-match { width:100%; margin-top:12px; }
+html body[data-page="main"] #user-list .card-action-row { gap:8px; margin-top:8px; }
+
+/* ---------- 一覧やチャット ---------- */
+html body[data-page="messages"] .dm-card { overflow:hidden; }
+html body[data-page="messages"] .dm-header { border:0!important; box-shadow:none!important; background:transparent!important; padding-bottom:8px; }
+html body[data-page="messages"] .dm-header h2 { font-size:20px; font-weight:800; }
+html body[data-page="messages"] .partner-item { margin:0 10px 6px; padding:14px 12px; border:0!important; border-radius:12px!important; box-shadow:none!important; background:transparent!important; }
+html body[data-page="messages"] .partner-item:hover { background:var(--ui-soft)!important; }
+html body[data-page="chat"] :is(.chat-header, .chat-input-area) { background:var(--ui-paper)!important; border:0!important; box-shadow:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+html body[data-page="chat"] .chat-header { border-bottom:1px solid var(--ui-line)!important; border-radius:0!important; }
+html body[data-page="chat"] .chat-input-area { border-top:1px solid var(--ui-line)!important; border-radius:0!important; }
+html body[data-page="chat"] .chat-messages { background:var(--ui-paper)!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+html body[data-page] .message-bubble { border-radius:18px!important; box-shadow:none!important; }
+html body[data-page="chat"] .msg-partner { background:var(--ui-soft)!important; border:0!important; }
+html body[data-page="chat"] .chat-header-actions button { min-height:36px; }
+
+/* ---------- ダイアログや吹き出しも同じ形に ---------- */
+html body :is(.heiko-tour-pop, .news-dialog, .terms-dialog, .user-id-dialog, .contact-dialog, .hs-panel, .heiko-msg-toast) { border-radius:var(--rd-radius)!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+
+/* ---------- スマホ・縦長：上のアイコンに小さな文字を付ける ---------- */
+@media not all and (min-width:769px) and (min-aspect-ratio:1/1) {
+ html body:has(> .navbar) .navbar { box-shadow:none!important; border-bottom:0!important; min-height:60px!important; padding-right:6px!important; }
+ html body:has(> .navbar) .navbar .nav-secondary > :is(.nav-item, .btn-logout),
+ html body:has(> .navbar) .navbar .heiko-page-refresh.is-side-nav,
+ html body:has(> .navbar) .navbar .nav-secondary > button.heiko-bell {
+  display:inline-flex!important; flex-direction:column!important; align-items:center!important; justify-content:center!important; gap:3px!important; width:48px!important; height:48px!important; padding:0!important;
+ }
+ html body:has(> .navbar) .navbar :is(.nav-secondary > :is(.nav-item, .btn-logout), .heiko-page-refresh.is-side-nav) .nav-label {
+  position:static!important; width:auto!important; height:auto!important; clip:auto!important; overflow:visible!important; font-size:9.5px!important; font-weight:700; line-height:1.2; white-space:nowrap; letter-spacing:0;
+ }
+ html body:has(> .navbar) .navbar .nav-secondary > button.heiko-bell::after { content:"お知らせ"; display:block; font-size:9.5px; font-weight:700; line-height:1.2; }
+ html body:has(> .navbar) .navbar .nav-secondary > a.nav-external::after { top:3px!important; right:6px!important; }
+ html body:has(> .navbar) .navbar .nav-secondary .heiko-bell-badge { right:7px; }
+ html body:has(> .navbar) .navbar > .nav-links { box-shadow:0 -4px 12px rgba(54,59,76,.1)!important; border-top:0!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+}
+@media (max-width:359px) {
+ html body:has(> .navbar) .navbar :is(.nav-secondary > :is(.nav-item, .btn-logout), .heiko-page-refresh.is-side-nav) .nav-label,
+ html body:has(> .navbar) .navbar .nav-secondary > button.heiko-bell::after { display:none!important; }
+ html body:has(> .navbar) .navbar .nav-secondary > :is(.nav-item, .btn-logout, button.heiko-bell), html body:has(> .navbar) .navbar .heiko-page-refresh.is-side-nav { width:40px!important; }
+}
+
+/* スマホでは見出しを1行に収める */
+@media (max-width:480px) {
+ html body[data-page="main"] #search-area h1 { font-size:18px!important; white-space:nowrap; }
+ html body[data-page="main"] #search-area .page-heading { gap:4px!important; min-width:0; }
+}
+/* AI相談の会話欄：明るい配色でも暗い灰色になっていたので、面の色にそろえる */
+html body[data-page="ai-study"] .ai-messages { background:var(--ui-paper)!important; }
+html body[data-page="ai-study"] .ai-chat-card .ai-chat-header { background:transparent!important; }
+html body[data-page="ai-study"] #ai-input { background:var(--ui-paper)!important; }
+
+/* 相手の吹き出しが、暗い配色でも面から区別できるようにする */
+html body[data-page="chat"] .message-bubble.msg-partner:not(.is-unsent) { background:var(--ui-soft)!important; border:0!important; }
+html[data-theme="dark"] body[data-page="chat"] .message-bubble.msg-partner:not(.is-unsent) { background:color-mix(in srgb, var(--ui-soft) 80%, var(--ui-ink))!important; }
+html body[data-page="junior-meister"] .sidebar > .jm-score-box { background:var(--ui-paper)!important; border:0!important; border-radius:var(--rd-radius)!important; box-shadow:var(--rd-shadow)!important; }
+
+/* とても狭いスマホ（幅359px以下）でも、上の帯がはみ出さないようにする */
+@media (max-width:359px) {
+ html body:has(> .navbar) .navbar { padding-left:10px!important; padding-right:2px!important; gap:2px!important; }
+ html body:has(> .navbar) .navbar > .logo { font-size:13px!important; gap:6px!important; min-width:0; flex:0 1 auto; overflow:hidden; white-space:nowrap; }
+ html body:has(> .navbar) .navbar .nav-secondary > :is(.nav-item, .btn-logout, button.heiko-bell), html body:has(> .navbar) .navbar .heiko-page-refresh.is-side-nav { width:36px!important; min-width:36px!important; }
+ html body:has(> .navbar) .navbar > :is(.nav-secondary, .heiko-header-actions) { gap:0!important; flex:0 0 auto; }
+}
+html body[data-page="junior-meister"] #my-post-area { background:var(--ui-paper)!important; border:0!important; border-radius:var(--rd-radius)!important; box-shadow:var(--rd-shadow)!important; }
