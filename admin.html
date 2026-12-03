@@ -453,12 +453,18 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&family=Noto+Sans+JP:wght@400..800&display=swap">
     <link rel="stylesheet" href="theme.css?v=20261128f">
-    <link rel="stylesheet" href="redesign.css?v=20261203c">
+    <link rel="stylesheet" href="redesign.css?v=20261203d">
     <style>
         /* 管理者ページのレイアウト（色は theme.css と既存の指定をそのまま使う） */
         .news-form { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
         .news-form .cv-field { width: 100%; }
         .news-form textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 15px; line-height: 1.7; resize: vertical; }
+        .news-image-field { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+        .news-image-field input[type="file"] { width: 100%; box-sizing: border-box; }
+        .news-image-preview { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+        .news-image-preview li { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+        .news-image-preview img, .news-thumbs img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--ui-line, #e2e8f0); }
+        .news-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
         .news-admin-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
         .news-admin-list li { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--ui-line, #e2e8f0); border-radius: 12px; }
         .news-admin-list li > div { min-width: 0; overflow-wrap: anywhere; }
@@ -833,6 +839,11 @@
                     </label>
                     <label class="cv-field">タイトル（60文字まで）<input id="news-form-title" type="text" maxlength="60" placeholder="例：メンテナンスのお知らせ" autocomplete="off"></label>
                     <label class="cv-field">本文（1000文字まで）<textarea id="news-form-body" rows="5" maxlength="1000" placeholder="利用者に伝えたい内容を入力してください"></textarea></label>
+                    <div class="news-image-field">
+                        <label class="cv-field">画像（任意・3枚まで）<input id="news-form-images" type="file" accept="image/*" multiple></label>
+                        <p class="panel-note">画像は、URLを知っている人なら誰でも見られる状態で保存されます。顔や名簿などが写った画像は使わないでください。細かい文字は読みにくくなることがあるので、日時などは本文にも書いてください。</p>
+                        <ul class="news-image-preview" id="news-image-preview"></ul>
+                    </div>
                     <button type="button" class="btn-reload" id="news-publish" onclick="publishAnnouncement()">配信する</button>
                     <p class="cv-status" id="news-status" aria-live="polite"></p>
                 </div>
@@ -1110,6 +1121,22 @@
                     const body = document.createElement("p");
                     body.textContent = news.body;
                     text.append(title, date, body);
+                    if (Array.isArray(news.images) && news.images.length) {
+                        const thumbs = document.createElement("div");
+                        thumbs.className = "news-thumbs";
+                        news.images.filter(url => String(url).startsWith("https://drive.google.com/")).forEach(url => {
+                            const link = document.createElement("a");
+                            link.href = url.replace(/sz=w\d+/, "sz=w1600");
+                            link.target = "_blank";
+                            link.rel = "noopener noreferrer";
+                            const image = document.createElement("img");
+                            image.src = url.replace(/sz=w\d+/, "sz=w200");
+                            image.alt = "添付した画像";
+                            link.appendChild(image);
+                            thumbs.appendChild(link);
+                        });
+                        text.appendChild(thumbs);
+                    }
                     const button = document.createElement("button");
                     button.type = "button";
                     button.className = "btn-action-delete";
@@ -1123,6 +1150,83 @@
             }
         }
 
+        // 選んだ画像は、送る前にこの画面で小さくする
+        const NEWS_IMAGE_LIMIT = 3;
+        const NEWS_IMAGE_BYTES = 430 * 1024; // GAS の受け付けは1枚450KBまで
+        let newsImages = [];
+        let newsImageBusy = false;
+
+        async function compressNewsImage(file) {
+            const objectUrl = URL.createObjectURL(file);
+            try {
+                const image = new Image();
+                await new Promise((resolve, reject) => {
+                    image.onload = resolve;
+                    image.onerror = () => reject(new Error(`「${file.name}」を画像として読み込めません`));
+                    image.src = objectUrl;
+                });
+                // 文字が読めるように、容量に収まる中でいちばん大きいものを使う
+                for (const size of [1600, 1280, 960]) {
+                    const scale = Math.min(1, size / Math.max(image.naturalWidth, image.naturalHeight));
+                    const canvas = document.createElement("canvas");
+                    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+                    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+                    const context = canvas.getContext("2d");
+                    context.fillStyle = "#fff"; // 透明な部分が黒くならないようにする
+                    context.fillRect(0, 0, canvas.width, canvas.height);
+                    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                    for (const quality of [0.84, 0.72, 0.6, 0.48]) {
+                        const data = canvas.toDataURL("image/jpeg", quality);
+                        if ((data.length - data.indexOf(",") - 1) * 0.75 <= NEWS_IMAGE_BYTES) return { name: (file.name || "image").replace(/\.[^.]+$/, "") + ".jpg", data };
+                    }
+                }
+                throw new Error(`「${file.name}」は小さくしきれませんでした`);
+            } finally {
+                URL.revokeObjectURL(objectUrl);
+            }
+        }
+
+        function renderNewsImages() {
+            const list = document.getElementById("news-image-preview");
+            list.textContent = "";
+            newsImages.forEach((attachment, index) => {
+                const item = document.createElement("li");
+                const image = document.createElement("img");
+                image.src = attachment.data;
+                image.alt = `添付する画像${index + 1}`;
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "btn-action-delete";
+                button.setAttribute("data-no-busy", "");
+                button.textContent = "外す";
+                button.addEventListener("click", () => { newsImages.splice(index, 1); renderNewsImages(); });
+                item.append(image, button);
+                list.appendChild(item);
+            });
+        }
+
+        document.getElementById("news-form-images").addEventListener("change", async event => {
+            const input = event.target;
+            const files = Array.from(input.files || []);
+            input.value = "";
+            const status = document.getElementById("news-status");
+            if (!files.length || newsImageBusy) return;
+            newsImageBusy = true;
+            status.textContent = "画像を準備しています…";
+            try {
+                const room = NEWS_IMAGE_LIMIT - newsImages.length;
+                for (const file of files.slice(0, room)) {
+                    newsImages.push(await compressNewsImage(file));
+                    renderNewsImages();
+                }
+                status.textContent = files.length > room ? `画像は${NEWS_IMAGE_LIMIT}枚までです。` : "";
+            } catch (error) {
+                status.textContent = error.message;
+            } finally {
+                newsImageBusy = false;
+            }
+        });
+
         async function publishAnnouncement() {
             const titleInput = document.getElementById("news-form-title");
             const bodyInput = document.getElementById("news-form-body");
@@ -1130,18 +1234,25 @@
             const title = titleInput.value.trim();
             const body = bodyInput.value.trim();
             if (!title || !body) { status.textContent = "タイトルと本文を入力してください。"; return; }
+            if (newsImageBusy) { status.textContent = "画像の準備が終わってから配信してください。"; return; }
+            const images = newsImages.slice();
             const toTeachers = document.getElementById("news-form-audience").value === "teacher";
             if (toTeachers && teacherCount === 0) { status.textContent = "「先生」に設定されたユーザーがいません。ユーザー管理で「先生にする」を押してから配信してください。"; return; }
             const target = toTeachers ? `先生のみ（${teacherCount === null ? "人数は未確認" : `${teacherCount}人`}）` : "全員";
-            if (!confirm(`次のお知らせを【${target}】に配信します。よろしいですか？\n\n【${title}】\n${body}`)) return;
+            if (!confirm(`次のお知らせを【${target}】に配信します。よろしいですか？\n\n【${title}】\n${body}${images.length ? `\n\n（画像${images.length}枚を添付）` : ""}`)) return;
             const button = document.getElementById("news-publish");
             button.disabled = true;
             status.textContent = "配信しています…";
             try {
-                const result = await postGas({ mode: toTeachers ? "adminPublishTeacherAnnouncement" : "adminPublishAnnouncement", adminId: ADMIN_ID, adminToken: adminToken, title, body });
+                const mode = images.length
+                    ? (toTeachers ? "adminPublishTeacherImageAnnouncement" : "adminPublishImageAnnouncement")
+                    : (toTeachers ? "adminPublishTeacherAnnouncement" : "adminPublishAnnouncement");
+                const result = await postGas({ mode, adminId: ADMIN_ID, adminToken: adminToken, title, body, ...(images.length ? { images } : {}) }, images.length ? 60000 : 12000);
                 if (result.status !== "success") { status.textContent = "配信できませんでした：" + conversationError(result.message); return; }
                 titleInput.value = "";
                 bodyInput.value = "";
+                newsImages = [];
+                renderNewsImages();
                 status.textContent = `${target}に配信しました。`;
                 // 次の配信で対象を間違えないように、全員に戻す
                 document.getElementById("news-form-audience").value = "all";
@@ -1156,7 +1267,7 @@
         }
 
         async function removeAnnouncement(news, button) {
-            if (!confirm(`「${news.title}」を取り下げますか？\n利用者の画面に表示されなくなります。すでに読まれた内容は取り消せません。`)) return;
+            if (!confirm(`「${news.title}」を取り下げますか？\n利用者の画面に表示されなくなり、添付した画像は削除されます。すでに読まれた内容は取り消せません。`)) return;
             button.disabled = true;
             try {
                 const result = await postGas({ mode: "adminDeleteAnnouncement", adminId: ADMIN_ID, adminToken: adminToken, announcementId: news.id });

@@ -35,6 +35,7 @@
                 <p class="heiko-tour-count"></p>
                 <h3 id="heiko-tour-title"></h3>
                 <p class="heiko-tour-body"></p>
+                <div class="heiko-tour-extra"></div>
                 <div class="heiko-tour-actions">
                     <button type="button" class="heiko-tour-skip">スキップ</button>
                     <span class="heiko-tour-spacer"></span>
@@ -46,6 +47,7 @@
         spot = root.querySelector(".heiko-tour-spot");
         pop = root.querySelector(".heiko-tour-pop");
         arrow = root.querySelector(".heiko-tour-arrow");
+        pop.addEventListener("load", place, true); // 画像が読み込まれて高さが変わったら置き直す
         root.querySelector(".heiko-tour-skip").onclick = () => finish();
         root.querySelector(".heiko-tour-back").onclick = () => go(index - 1);
         root.querySelector(".heiko-tour-next").onclick = () => (index >= steps().length - 1 ? finish() : go(index + 1));
@@ -58,7 +60,7 @@
     function steps() { return activeSteps.filter(step => !step.target || visible(step.target())); }
 
     function onKey(event) {
-        if (!root) return;
+        if (!root || document.querySelector("dialog[open]")) return; // 画像の拡大などが上に出ている間は動かさない
         if (event.key === "Escape") finish();
         if (event.key === "ArrowRight" || event.key === "Enter") { event.preventDefault(); root.querySelector(".heiko-tour-next").click(); }
         if (event.key === "ArrowLeft" && index > 0) go(index - 1);
@@ -72,6 +74,10 @@
         root.querySelector(".heiko-tour-count").textContent = `${index + 1} / ${list.length}`;
         root.querySelector("#heiko-tour-title").textContent = step.title;
         root.querySelector(".heiko-tour-body").textContent = step.body;
+        const extra = root.querySelector(".heiko-tour-extra");
+        extra.textContent = "";
+        if (step.extra) extra.appendChild(step.extra());
+        pop.classList.toggle("has-extra", Boolean(step.extra));
         root.querySelector(".heiko-tour-back").hidden = index === 0;
         root.querySelector(".heiko-tour-next").textContent = index === list.length - 1 ? (options.lastLabel || "はじめる") : "次へ";
         if (current && options.scrollBlock === "start") current.style.scrollMarginTop = "20px";

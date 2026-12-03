@@ -41,6 +41,47 @@
     const unreadItems = () => items.filter(item => item.unread);
     const senderLabel = item => item.audience === "先生" ? "運営から先生へのお知らせ" : "運営からのお知らせ";
 
+    // ---------- 画像 ----------
+    // 保存した Drive の画像だけを表示する
+    function imageUrl(value, width) {
+        const match = /^https:\/\/drive\.google\.com\/thumbnail\?id=([A-Za-z0-9_%.-]+)/.exec(String(value || ""));
+        return match ? `https://drive.google.com/thumbnail?id=${match[1]}&sz=w${width}` : "";
+    }
+
+    function openImage(url) {
+        const viewer = document.createElement("dialog");
+        viewer.className = "news-viewer";
+        viewer.setAttribute("aria-label", "お知らせの画像");
+        viewer.innerHTML = '<button type="button" class="news-viewer-close" aria-label="閉じる" data-no-busy>×</button><img alt="お知らせの画像">';
+        viewer.querySelector("img").src = imageUrl(url, 1600);
+        viewer.addEventListener("click", () => viewer.close());
+        viewer.addEventListener("close", () => viewer.remove());
+        document.body.appendChild(viewer);
+        viewer.showModal();
+    }
+
+    function buildGallery(item) {
+        const urls = (Array.isArray(item.images) ? item.images : []).filter(url => imageUrl(url, 800));
+        if (!urls.length) return null;
+        const gallery = document.createElement("div");
+        gallery.className = "news-gallery" + (urls.length > 1 ? " is-multi" : "");
+        urls.forEach((url, index) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.setAttribute("data-no-busy", "");
+            button.setAttribute("aria-label", `画像${index + 1}を大きく表示`);
+            const image = document.createElement("img");
+            image.alt = `${item.title}の画像${index + 1}`;
+            image.decoding = "async";
+            image.addEventListener("error", () => { button.textContent = "画像を表示できません"; button.disabled = true; });
+            image.src = imageUrl(url, 800);
+            button.appendChild(image);
+            button.addEventListener("click", event => { event.stopPropagation(); openImage(url); });
+            gallery.appendChild(button);
+        });
+        return gallery;
+    }
+
     // ---------- ベル ----------
     function placeBell() {
         if (!bell) return;
@@ -114,6 +155,8 @@
             const body = document.createElement("p");
             body.textContent = item.body;
             row.append(date, title, body);
+            const gallery = buildGallery(item);
+            if (gallery) row.appendChild(gallery);
             list.appendChild(row);
         });
         const close = () => {
@@ -150,7 +193,11 @@
         // 既読は「どの時刻まで読んだか」で保存するので、古いものから順に見せる（残りは次に開いたときに出る）
         const ordered = fresh.slice().sort((a, b) => a.time - b.time);
         const shown = ordered.slice(0, POPUP_LIMIT);
-        const steps = shown.map(item => ({ title: `📢 ${item.title}`, body: `${formatDate(item.time)}　${senderLabel(item)}\n\n${item.body}` }));
+        const steps = shown.map(item => ({
+            title: `📢 ${item.title}`,
+            body: `${formatDate(item.time)}　${senderLabel(item)}\n\n${item.body}`,
+            extra: buildGallery(item) ? () => buildGallery(item) : undefined
+        }));
         const rest = fresh.length - shown.length;
         steps.push({
             target: () => bell,

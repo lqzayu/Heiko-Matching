@@ -27,7 +27,8 @@ const USER_ID_RESET_SHEETS = [["Web通知", [0]], ["Android通知", [0]]];
 const TERMS_VERSION = "2026-11-27";
 // 運営からのお知らせと、利用者ごとにどこまで読んだか
 const ANNOUNCEMENT_SHEET = "お知らせ";
-const ANNOUNCEMENT_HEADERS = ["お知らせID", "配信日時", "タイトル", "本文", "状態", "対象"];
+const ANNOUNCEMENT_HEADERS = ["お知らせID", "配信日時", "タイトル", "本文", "状態", "対象", "画像JSON"];
+const ANNOUNCEMENT_IMAGE_LIMIT = 3;
 const ANNOUNCEMENT_TEACHERS = "先生";   // 対象の列がこの値なら先生だけに表示する。空欄や「全員」は全員向け
 const ANNOUNCEMENT_READ_SHEET = "お知らせ既読";
 const ANNOUNCEMENT_LIST_LIMIT = 20;
@@ -110,7 +111,7 @@ function doPost(e) {
     const mode = data.mode;
 
     const publicModes = ["register", "verifyEmail", "resendVerificationCode", "login", "verify_face_1toN", "verify_face_for_user", "forgotPassword", "resetPassword", "submitContact"];
-    const adminModes = ["adminGetOverview", "adminDeletePost", "adminBanUser", "adminResetPassword", "adminClearChatHistory", "getReports", "updateReportStatus", "getDailyAnalysis", "adminExtractSchoolEvents", "adminSaveSchoolEvents", "adminDeleteSchoolEvent", "adminSyncSchoolCalendar", "adminSchoolCalendarStatus", "adminDeleteSchoolEventsBySource", "adminGetContacts", "adminUpdateContactStatus", "adminSetTeacher", "adminViewConversation", "adminGetViewLogs", "adminGetAnnouncements", "adminPublishAnnouncement", "adminPublishTeacherAnnouncement", "adminDeleteAnnouncement"];
+    const adminModes = ["adminGetOverview", "adminDeletePost", "adminBanUser", "adminResetPassword", "adminClearChatHistory", "getReports", "updateReportStatus", "getDailyAnalysis", "adminExtractSchoolEvents", "adminSaveSchoolEvents", "adminDeleteSchoolEvent", "adminSyncSchoolCalendar", "adminSchoolCalendarStatus", "adminDeleteSchoolEventsBySource", "adminGetContacts", "adminUpdateContactStatus", "adminSetTeacher", "adminViewConversation", "adminGetViewLogs", "adminGetAnnouncements", "adminPublishAnnouncement", "adminPublishTeacherAnnouncement", "adminPublishImageAnnouncement", "adminPublishTeacherImageAnnouncement", "adminDeleteAnnouncement"];
     if (!publicModes.includes(mode) && !adminModes.includes(mode)) {
       const actorId = getRequestActorId(mode, data);
       const adminProfileRequest = mode === "getUserProfile" && isAdminRequest(data);
@@ -603,7 +604,7 @@ function doPost(e) {
       return createRes("success", readAnnouncements(ss)
         .filter(item => item.audience !== ANNOUNCEMENT_TEACHERS || isTeacher)
         .slice(0, ANNOUNCEMENT_LIST_LIMIT)
-        .map(item => ({ id: item.id, time: item.time, title: item.title, body: item.body, audience: item.audience, unread: item.time > readUpTo })));
+        .map(item => ({ id: item.id, time: item.time, title: item.title, body: item.body, audience: item.audience, images: item.images, unread: item.time > readUpTo })));
     }
 
     if (mode === "markAnnouncementsRead") {
@@ -620,8 +621,10 @@ function doPost(e) {
       return createRes("success", readAnnouncements(ss).slice(0, 30));
     }
 
-    if (mode === "adminPublishAnnouncement" || mode === "adminPublishTeacherAnnouncement") {
-      const audience = mode === "adminPublishTeacherAnnouncement" ? ANNOUNCEMENT_TEACHERS : "全員";
+    // 画像つきは別の操作名にする（古い GAS が画像を落としたまま配信してしまわないように）
+    if (["adminPublishAnnouncement", "adminPublishTeacherAnnouncement", "adminPublishImageAnnouncement", "adminPublishTeacherImageAnnouncement"].includes(mode)) {
+      const audience = mode.indexOf("Teacher") >= 0 ? ANNOUNCEMENT_TEACHERS : "全員";
+      const withImages = mode.indexOf("Image") >= 0;
       if (!isAdminRequest(data)) return createRes("error", "管理者権限がありません。再ログインしてください");
       const title = cleanCell(data.title).replace(/\s+/g, " ");
       const body = cleanCell(data.body).replace(/\r\n?/g, "\n");
@@ -629,9 +632,21 @@ function doPost(e) {
       if (!body || body.length > 1000) return createRes("error", "本文は1〜1000文字で入力してください");
       const duplicateKey = "announcement-" + base64UrlEncode(Utilities.computeHmacSha256Signature(base64UrlEncode(audience + "\n" + title + "\n" + body), getUserTokenSecret()));
       if (!claimCooldown(duplicateKey, 60)) return createRes("error", "同じお知らせを配信したばかりです。一覧を確認してください");
-      const announcementSheet = getOrCreateSheet(ss, ANNOUNCEMENT_SHEET, ANNOUNCEMENT_HEADERS);
-      if (!announcementSheet.getRange(1, 6).getValue()) announcementSheet.getRange(1, 6).setValue("対象");
-      announcementSheet.appendRow([Utilities.getUuid(), new Date(), safeSheetText(title, 60), safeSheetText(body, 1000), "公開", audience]);
+      const imageInput = withImages && Array.isArray(data.images) ? data.images : [];
+      let imageUrls = [];
+      try {
+        if (withImages && (!imageInput.length || imageInput.length > ANNOUNCEMENT_IMAGE_LIMIT)) throw new Error("画像は1〜" + ANNOUNCEMENT_IMAGE_LIMIT + "枚にしてください");
+        imageUrls = saveAnnouncementImages(imageInput);
+        const announcementSheet = getOrCreateSheet(ss, ANNOUNCEMENT_SHEET, ANNOUNCEMENT_HEADERS);
+        if (!announcementSheet.getRange(1, 6).getValue()) announcementSheet.getRange(1, 6).setValue("対象");
+        if (!announcementSheet.getRange(1, 7).getValue()) announcementSheet.getRange(1, 7).setValue("画像JSON");
+        announcementSheet.appendRow([Utilities.getUuid(), new Date(), safeSheetText(title, 60), safeSheetText(body, 1000), "公開", audience, JSON.stringify(imageUrls)]);
+      } catch (error) {
+        console.error("お知らせの配信に失敗しました", error);
+        deleteChatAttachmentUrls(imageUrls);
+        CacheService.getScriptCache().remove(duplicateKey.slice(0, 240)); // すぐにやり直せるようにする
+        return createRes("error", String(error && error.message ? error.message : error).replace(/\s+/g, " ").slice(0, 200));
+      }
       return createRes("success", "ANNOUNCEMENT_PUBLISHED");
     }
 
@@ -644,6 +659,10 @@ function doPost(e) {
       const index = ids.findIndex(row => cleanCell(row[0]) === announcementId);
       if (index < 0) return createRes("error", "お知らせが見つかりません");
       sheet.getRange(index + 2, 5).setValue("取り下げ");
+      // 取り下げたお知らせの画像は、URL を知っていても見られないように削除する
+      const imageCell = sheet.getRange(index + 2, 7);
+      const imageUrls = parseAttachmentCell(imageCell.getValue());
+      if (imageUrls.length && deleteChatAttachmentUrls(imageUrls) === imageUrls.length) imageCell.setValue("");
       return createRes("success", "ANNOUNCEMENT_REMOVED");
     }
 
@@ -4568,8 +4587,26 @@ function readAnnouncements(ss) {
   if (!sheet || sheet.getLastRow() <= 1) return [];
   return sheet.getRange(2, 1, sheet.getLastRow() - 1, ANNOUNCEMENT_HEADERS.length).getValues()
     .filter(row => cleanCell(row[0]) && cleanCell(row[4]) === "公開")
-    .map(row => ({ id: cleanCell(row[0]), time: new Date(row[1]).getTime() || 0, title: cleanCell(row[2]), body: cleanCell(row[3]), audience: cleanCell(row[5]) === ANNOUNCEMENT_TEACHERS ? ANNOUNCEMENT_TEACHERS : "全員" }))
+    .map(row => ({ id: cleanCell(row[0]), time: new Date(row[1]).getTime() || 0, title: cleanCell(row[2]), body: cleanCell(row[3]), audience: cleanCell(row[5]) === ANNOUNCEMENT_TEACHERS ? ANNOUNCEMENT_TEACHERS : "全員", images: parseAttachmentCell(row[6]) }))
     .sort((a, b) => b.time - a.time);
+}
+
+// 画像はチャットと同じフォルダに保存し、URL を知っている人が見られるようにする
+function saveAnnouncementImages(images) {
+  const urls = saveChatAttachments(images, "news");
+  if (urls.length !== images.length) {
+    deleteChatAttachmentUrls(urls);
+    throw new Error("画像を保存できませんでした");
+  }
+  urls.forEach(url => {
+    try {
+      const id = decodeURIComponent(url.match(/[?&]id=([^&]+)/)[1]);
+      DriveApp.getFileById(id).setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (error) {
+      console.error("お知らせの画像を共有できませんでした（フォルダの共有設定を確認してください）", error);
+    }
+  });
+  return urls;
 }
 
 function getAnnouncementReadTime(ss, userId) {
