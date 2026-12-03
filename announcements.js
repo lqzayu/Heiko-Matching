@@ -39,7 +39,7 @@
         return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
     };
     const unreadItems = () => items.filter(item => item.unread);
-    const senderLabel = item => item.audience === "先生" ? "運営から先生へのお知らせ" : "運営からのお知らせ";
+    const senderLabel = item => item.audience === "先生" ? "運営から先生へのお知らせ" : item.audience === "指定" ? "運営からあなた宛てのお知らせ" : "運営からのお知らせ";
 
     // ---------- 画像 ----------
     // 保存した Drive の画像だけを表示する
@@ -149,7 +149,7 @@
             const row = document.createElement("li");
             row.className = "news-item" + (item.unread ? " is-new" : "");
             const date = document.createElement("small");
-            date.textContent = (item.unread ? "NEW・" : "") + formatDate(item.time) + (item.audience === "先生" ? "・先生向け" : "");
+            date.textContent = (item.unread ? "NEW・" : "") + formatDate(item.time) + (item.audience === "先生" ? "・先生向け" : item.audience === "指定" ? "・あなた宛て" : "");
             const title = document.createElement("h3");
             title.textContent = item.title;
             const body = document.createElement("p");

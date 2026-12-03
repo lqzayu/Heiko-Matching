@@ -27,9 +27,11 @@ const USER_ID_RESET_SHEETS = [["Web通知", [0]], ["Android通知", [0]]];
 const TERMS_VERSION = "2026-11-27";
 // 運営からのお知らせと、利用者ごとにどこまで読んだか
 const ANNOUNCEMENT_SHEET = "お知らせ";
-const ANNOUNCEMENT_HEADERS = ["お知らせID", "配信日時", "タイトル", "本文", "状態", "対象", "画像JSON"];
+const ANNOUNCEMENT_HEADERS = ["お知らせID", "配信日時", "タイトル", "本文", "状態", "対象", "画像JSON", "宛先JSON"];
 const ANNOUNCEMENT_IMAGE_LIMIT = 3;
 const ANNOUNCEMENT_TEACHERS = "先生";   // 対象の列がこの値なら先生だけに表示する。空欄や「全員」は全員向け
+const ANNOUNCEMENT_SELECTED = "指定";   // 宛先の列にあるユーザーだけに表示する
+const ANNOUNCEMENT_RECIPIENT_LIMIT = 200;
 const ANNOUNCEMENT_READ_SHEET = "お知らせ既読";
 const ANNOUNCEMENT_LIST_LIMIT = 20;
 // 管理者が会話を閲覧した記録（アプリからは消せない）
@@ -111,7 +113,7 @@ function doPost(e) {
     const mode = data.mode;
 
     const publicModes = ["register", "verifyEmail", "resendVerificationCode", "login", "verify_face_1toN", "verify_face_for_user", "forgotPassword", "resetPassword", "submitContact"];
-    const adminModes = ["adminGetOverview", "adminDeletePost", "adminBanUser", "adminResetPassword", "adminClearChatHistory", "getReports", "updateReportStatus", "getDailyAnalysis", "adminExtractSchoolEvents", "adminSaveSchoolEvents", "adminDeleteSchoolEvent", "adminSyncSchoolCalendar", "adminSchoolCalendarStatus", "adminDeleteSchoolEventsBySource", "adminGetContacts", "adminUpdateContactStatus", "adminSetTeacher", "adminViewConversation", "adminGetViewLogs", "adminGetAnnouncements", "adminPublishAnnouncement", "adminPublishTeacherAnnouncement", "adminPublishImageAnnouncement", "adminPublishTeacherImageAnnouncement", "adminDeleteAnnouncement"];
+    const adminModes = ["adminGetOverview", "adminDeletePost", "adminBanUser", "adminResetPassword", "adminClearChatHistory", "getReports", "updateReportStatus", "getDailyAnalysis", "adminExtractSchoolEvents", "adminSaveSchoolEvents", "adminDeleteSchoolEvent", "adminSyncSchoolCalendar", "adminSchoolCalendarStatus", "adminDeleteSchoolEventsBySource", "adminGetContacts", "adminUpdateContactStatus", "adminSetTeacher", "adminViewConversation", "adminGetViewLogs", "adminGetAnnouncements", "adminPublishAnnouncement", "adminPublishTeacherAnnouncement", "adminPublishImageAnnouncement", "adminPublishTeacherImageAnnouncement", "adminPublishSelectedAnnouncement", "adminDeleteAnnouncement"];
     if (!publicModes.includes(mode) && !adminModes.includes(mode)) {
       const actorId = getRequestActorId(mode, data);
       const adminProfileRequest = mode === "getUserProfile" && isAdminRequest(data);
@@ -607,6 +609,8 @@ function doPost(e) {
       const isTeacher = Boolean(userRow) && displayGrade(userId, userRow[13]) === TEACHER_GRADE;
       return createRes("success", readAnnouncements(ss)
         .filter(item => item.audience !== ANNOUNCEMENT_TEACHERS || isTeacher)
+        // 指定したユーザー向けは、宛先の本人にだけ返す。ほかの宛先は知らせない
+        .filter(item => item.audience !== ANNOUNCEMENT_SELECTED || item.recipients.includes(userId))
         .slice(0, ANNOUNCEMENT_LIST_LIMIT)
         .map(item => ({ id: item.id, time: item.time, title: item.title, body: item.body, audience: item.audience, images: item.images, unread: item.time > readUpTo })));
     }
@@ -626,15 +630,26 @@ function doPost(e) {
     }
 
     // 画像つきは別の操作名にする（古い GAS が画像を落としたまま配信してしまわないように）
-    if (["adminPublishAnnouncement", "adminPublishTeacherAnnouncement", "adminPublishImageAnnouncement", "adminPublishTeacherImageAnnouncement"].includes(mode)) {
-      const audience = mode.indexOf("Teacher") >= 0 ? ANNOUNCEMENT_TEACHERS : "全員";
-      const withImages = mode.indexOf("Image") >= 0;
+    if (["adminPublishAnnouncement", "adminPublishTeacherAnnouncement", "adminPublishImageAnnouncement", "adminPublishTeacherImageAnnouncement", "adminPublishSelectedAnnouncement"].includes(mode)) {
+      const selected = mode === "adminPublishSelectedAnnouncement";
+      const audience = selected ? ANNOUNCEMENT_SELECTED : (mode.indexOf("Teacher") >= 0 ? ANNOUNCEMENT_TEACHERS : "全員");
+      const withImages = mode.indexOf("Image") >= 0 || (selected && Array.isArray(data.images) && data.images.length > 0);
       if (!isAdminRequest(data)) return createRes("error", "管理者権限がありません。再ログインしてください");
       const title = cleanCell(data.title).replace(/\s+/g, " ");
       const body = cleanCell(data.body).replace(/\r\n?/g, "\n");
       if (!title || title.length > 60) return createRes("error", "タイトルは1〜60文字で入力してください");
       if (!body || body.length > 1000) return createRes("error", "本文は1〜1000文字で入力してください");
-      const duplicateKey = "announcement-" + base64UrlEncode(Utilities.computeHmacSha256Signature(base64UrlEncode(audience + "\n" + title + "\n" + body), getUserTokenSecret()));
+      let recipients = [];
+      if (selected) {
+        const requested = Array.from(new Set((Array.isArray(data.recipients) ? data.recipients : []).map(cleanCell).filter(Boolean)));
+        if (!requested.length || requested.length > ANNOUNCEMENT_RECIPIENT_LIMIT) return createRes("error", "宛先は1〜" + ANNOUNCEMENT_RECIPIENT_LIMIT + "人で選んでください");
+        const userRows = sheetUser && sheetUser.getLastRow() > 1 ? sheetUser.getDataRange().getValues().slice(1) : [];
+        const active = new Set(userRows.filter(row => row[6] === true).map(row => cleanCell(row[0])));
+        // 一人でも確認できなければ配信しない（意図しない相手への配信や、届け漏れを防ぐ）
+        if (requested.some(id => !active.has(id))) return createRes("error", "利用できないユーザーが宛先に含まれています。データを更新して選び直してください");
+        recipients = requested;
+      }
+      const duplicateKey = "announcement-" + base64UrlEncode(Utilities.computeHmacSha256Signature(base64UrlEncode(audience + "\n" + recipients.join(",") + "\n" + title + "\n" + body), getUserTokenSecret()));
       if (!claimCooldown(duplicateKey, 60)) return createRes("error", "同じお知らせを配信したばかりです。一覧を確認してください");
       const imageInput = withImages && Array.isArray(data.images) ? data.images : [];
       let imageUrls = [];
@@ -644,7 +659,8 @@ function doPost(e) {
         const announcementSheet = getOrCreateSheet(ss, ANNOUNCEMENT_SHEET, ANNOUNCEMENT_HEADERS);
         if (!announcementSheet.getRange(1, 6).getValue()) announcementSheet.getRange(1, 6).setValue("対象");
         if (!announcementSheet.getRange(1, 7).getValue()) announcementSheet.getRange(1, 7).setValue("画像JSON");
-        announcementSheet.appendRow([Utilities.getUuid(), new Date(), safeSheetText(title, 60), safeSheetText(body, 1000), "公開", audience, JSON.stringify(imageUrls)]);
+        if (!announcementSheet.getRange(1, 8).getValue()) announcementSheet.getRange(1, 8).setValue("宛先JSON");
+        announcementSheet.appendRow([Utilities.getUuid(), new Date(), safeSheetText(title, 60), safeSheetText(body, 1000), "公開", audience, JSON.stringify(imageUrls), selected ? JSON.stringify(recipients) : ""]);
       } catch (error) {
         console.error("お知らせの配信に失敗しました", error);
         deleteChatAttachmentUrls(imageUrls);
@@ -3939,6 +3955,7 @@ function removeUserSheetData(ss, userId) {
       if (cleanCell(row[0]) === target || cleanCell(row[1]) === target) attachments.push(...parseAttachmentCell(row[7]));
     });
   }
+  updateAnnouncementRecipients(ss, target, "");
   USER_DATA_SHEETS.forEach(([name, columns]) => {
     deleteSheetRows(ss.getSheetByName(name), row => columns.some(column => cleanCell(row[column]) === target));
   });
@@ -4274,7 +4291,20 @@ function daysUntilIdChange(ss, userId) {
   return latest && remaining > 0 ? Math.ceil(remaining / 86400000) : 0;
 }
 
+// お知らせの宛先（IDの一覧）を書き換える。toId が空なら宛先から外す
+function updateAnnouncementRecipients(ss, fromId, toId) {
+  const sheet = ss.getSheetByName(ANNOUNCEMENT_SHEET);
+  if (!sheet || sheet.getLastRow() <= 1 || sheet.getMaxColumns() < 8) return;
+  sheet.getRange(2, 8, sheet.getLastRow() - 1, 1).getValues().forEach((row, i) => {
+    const ids = parseAttachmentCell(row[0]).map(cleanCell);
+    if (!ids.includes(fromId)) return;
+    const next = ids.map(id => id === fromId ? toId : id).filter(Boolean);
+    sheet.getRange(i + 2, 8).setValue(JSON.stringify(next));
+  });
+}
+
 function renameUserIdInSheets(ss, fromId, toId) {
+  updateAnnouncementRecipients(ss, fromId, toId);
   USER_ID_SHEETS.forEach(([name, columns]) => {
     const sheet = ss.getSheetByName(name);
     if (!sheet || sheet.getLastRow() <= 1) return;
@@ -4591,7 +4621,7 @@ function readAnnouncements(ss) {
   if (!sheet || sheet.getLastRow() <= 1) return [];
   return sheet.getRange(2, 1, sheet.getLastRow() - 1, ANNOUNCEMENT_HEADERS.length).getValues()
     .filter(row => cleanCell(row[0]) && cleanCell(row[4]) === "公開")
-    .map(row => ({ id: cleanCell(row[0]), time: new Date(row[1]).getTime() || 0, title: cleanCell(row[2]), body: cleanCell(row[3]), audience: cleanCell(row[5]) === ANNOUNCEMENT_TEACHERS ? ANNOUNCEMENT_TEACHERS : "全員", images: parseAttachmentCell(row[6]) }))
+    .map(row => ({ id: cleanCell(row[0]), time: new Date(row[1]).getTime() || 0, title: cleanCell(row[2]), body: cleanCell(row[3]), audience: [ANNOUNCEMENT_TEACHERS, ANNOUNCEMENT_SELECTED].includes(cleanCell(row[5])) ? cleanCell(row[5]) : "全員", images: parseAttachmentCell(row[6]), recipients: parseAttachmentCell(row[7]).map(cleanCell) }))
     .sort((a, b) => b.time - a.time);
 }
 

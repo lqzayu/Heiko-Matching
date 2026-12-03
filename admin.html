@@ -459,6 +459,19 @@
         .news-form { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
         .news-form .cv-field { width: 100%; }
         .news-form textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 15px; line-height: 1.7; resize: vertical; }
+        .news-recipients { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+        .news-recipients[hidden] { display: none; }
+        .news-recipients input[type="search"] { width: 100%; box-sizing: border-box; }
+        .news-recipient-list { list-style: none; margin: 0; padding: 6px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ui-line, #e2e8f0); border-radius: 12px; }
+        .news-recipient-list li > label { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+        .news-recipient-list li > label:hover { background: var(--ui-soft, #f1f5f9); }
+        .news-recipient-list .news-recipient-text { min-width: 0; overflow-wrap: anywhere; }
+        .news-recipient-list small { display: block; color: var(--ui-muted, #64748b); font-size: 11.5px; }
+        .news-recipient-list .news-recipient-empty { padding: 10px; color: var(--ui-muted, #64748b); }
+        html body[data-page="admin"] .news-recipient-list li input[type="checkbox"] { appearance: none !important; -webkit-appearance: none !important; flex: 0 0 20px !important; width: 20px !important; height: 20px !important; min-height: 20px !important; margin: 0 !important; padding: 0 !important; display: grid !important; place-content: center; border: 2px solid var(--ui-muted, #64748b) !important; border-radius: 6px !important; background: transparent !important; box-shadow: none !important; cursor: pointer; }
+        html body[data-page="admin"] .news-recipient-list li input[type="checkbox"]:checked { border-color: var(--ui-green, #234e3c) !important; background: var(--ui-green, #234e3c) !important; }
+        html body[data-page="admin"] .news-recipient-list li input[type="checkbox"]:checked::after { content: "" !important; display: block !important; width: 5px; height: 10px; margin-top: -2px; border: solid var(--ui-paper, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+        .news-recipient-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; font-weight: 700; }
         .news-image-field { width: 100%; display: flex; flex-direction: column; gap: 8px; }
         .news-image-field input[type="file"] { width: 100%; box-sizing: border-box; }
         .news-image-preview { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
@@ -835,8 +848,17 @@
                         <select id="news-form-audience">
                             <option value="all">全員</option>
                             <option value="teacher">先生のみ</option>
+                            <option value="selected">ユーザーを指定</option>
                         </select>
                     </label>
+                    <div class="news-recipients" id="news-recipients" hidden>
+                        <input id="news-recipient-search" type="search" placeholder="ID・表示名・学年・学科で絞り込む" autocomplete="off" aria-label="宛先の絞り込み">
+                        <ul class="news-recipient-list" id="news-recipient-list"></ul>
+                        <div class="news-recipient-foot">
+                            <span id="news-recipient-count" aria-live="polite">0人を選択中</span>
+                            <button type="button" class="se-sub-button" id="news-recipient-clear" data-no-busy>選択をすべて外す</button>
+                        </div>
+                    </div>
                     <label class="cv-field">タイトル（60文字まで）<input id="news-form-title" type="text" maxlength="60" placeholder="例：メンテナンスのお知らせ" autocomplete="off"></label>
                     <label class="cv-field">本文（1000文字まで）<textarea id="news-form-body" rows="5" maxlength="1000" placeholder="利用者に伝えたい内容を入力してください"></textarea></label>
                     <div class="news-image-field">
@@ -1128,7 +1150,12 @@
                     const item = document.createElement("li");
                     const text = document.createElement("div");
                     const title = document.createElement("strong");
-                    title.textContent = `${news.audience === "先生" ? "【先生のみ】" : ""}${news.title}`;
+                    let audienceLabel = news.audience === "先生" ? "【先生のみ】" : "";
+                    if (news.audience === "指定") {
+                        const ids = Array.isArray(news.recipients) ? news.recipients : [];
+                        audienceLabel = `【指定 ${ids.length}人：${recipientNames(ids, 3)}】`;
+                    }
+                    title.textContent = `${audienceLabel}${news.title}`;
                     const date = document.createElement("small");
                     date.textContent = new Date(news.time).toLocaleString("ja-JP");
                     const body = document.createElement("p");
@@ -1162,6 +1189,70 @@
                 show("通信エラーが発生しました。");
             }
         }
+
+        // ---------- 宛先の指定 ----------
+        let recipientUsers = [];                 // 宛先に選べるユーザー（利用できるアカウント）
+        const selectedRecipients = new Set();
+
+        function recipientNames(ids, limit) {
+            const names = ids.slice(0, limit).map(id => (recipientUsers.find(user => user.userId === id) || {}).name || id);
+            if (!names.length) return "なし";
+            return names.join("、") + (ids.length > limit ? ` ほか${ids.length - limit}人` : "");
+        }
+
+        function setRecipientUsers(users) {
+            recipientUsers = users.filter(user => user.isVerified && !user.isBanned).map(user => ({ ...user, userId: String(user.userId) }));
+            Array.from(selectedRecipients).forEach(id => { if (!recipientUsers.some(user => user.userId === id)) selectedRecipients.delete(id); });
+            renderRecipients();
+        }
+
+        function updateRecipientCount() {
+            document.getElementById("news-recipient-count").textContent = `${selectedRecipients.size}人を選択中`;
+        }
+
+        function renderRecipients() {
+            const list = document.getElementById("news-recipient-list");
+            const keyword = document.getElementById("news-recipient-search").value.trim().toLowerCase();
+            const scroll = list.scrollTop;
+            list.textContent = "";
+            const matched = recipientUsers.filter(user => !keyword || [user.userId, user.name, user.grade, user.dept].join(" ").toLowerCase().includes(keyword));
+            matched.forEach(user => {
+                const item = document.createElement("li");
+                const label = document.createElement("label");
+                const check = document.createElement("input");
+                check.type = "checkbox";
+                check.checked = selectedRecipients.has(user.userId);
+                check.addEventListener("change", () => {
+                    if (check.checked) selectedRecipients.add(user.userId);
+                    else selectedRecipients.delete(user.userId);
+                    updateRecipientCount();
+                });
+                const text = document.createElement("span");
+                text.className = "news-recipient-text";
+                text.textContent = user.name;
+                const detail = document.createElement("small");
+                detail.textContent = [user.userId, user.grade, user.dept].filter(Boolean).join(" ・ ");
+                text.appendChild(detail);
+                label.append(check, text);
+                item.appendChild(label);
+                list.appendChild(item);
+            });
+            if (!matched.length) {
+                const empty = document.createElement("li");
+                empty.className = "news-recipient-empty";
+                empty.textContent = recipientUsers.length ? "合うユーザーがいません。" : "ユーザーを読み込んでいます。";
+                list.appendChild(empty);
+            }
+            list.scrollTop = scroll;
+            updateRecipientCount();
+        }
+
+        function updateRecipientPicker() {
+            document.getElementById("news-recipients").hidden = document.getElementById("news-form-audience").value !== "selected";
+        }
+        document.getElementById("news-form-audience").addEventListener("change", updateRecipientPicker);
+        document.getElementById("news-recipient-search").addEventListener("input", renderRecipients);
+        document.getElementById("news-recipient-clear").addEventListener("click", () => { selectedRecipients.clear(); renderRecipients(); });
 
         // 選んだ画像は、送る前にこの画面で小さくする
         const NEWS_IMAGE_LIMIT = 3;
@@ -1249,18 +1340,23 @@
             if (!title || !body) { status.textContent = "タイトルと本文を入力してください。"; return; }
             if (newsImageBusy) { status.textContent = "画像の準備が終わってから配信してください。"; return; }
             const images = newsImages.slice();
-            const toTeachers = document.getElementById("news-form-audience").value === "teacher";
+            const audienceValue = document.getElementById("news-form-audience").value;
+            const toTeachers = audienceValue === "teacher";
+            const toSelected = audienceValue === "selected";
+            const recipients = toSelected ? Array.from(selectedRecipients) : [];
+            if (toSelected && !recipients.length) { status.textContent = "宛先のユーザーを選んでください。"; return; }
             if (toTeachers && teacherCount === 0) { status.textContent = "「先生」に設定されたユーザーがいません。ユーザー管理で「先生にする」を押してから配信してください。"; return; }
-            const target = toTeachers ? `先生のみ（${teacherCount === null ? "人数は未確認" : `${teacherCount}人`}）` : "全員";
+            const target = toSelected ? `指定した${recipients.length}人（${recipientNames(recipients, 10)}）`
+                : toTeachers ? `先生のみ（${teacherCount === null ? "人数は未確認" : `${teacherCount}人`}）` : "全員";
             if (!confirm(`次のお知らせを【${target}】に配信します。よろしいですか？\n\n【${title}】\n${body}${images.length ? `\n\n（画像${images.length}枚を添付）` : ""}`)) return;
             const button = document.getElementById("news-publish");
             button.disabled = true;
             status.textContent = "配信しています…";
             try {
-                const mode = images.length
+                const mode = toSelected ? "adminPublishSelectedAnnouncement" : images.length
                     ? (toTeachers ? "adminPublishTeacherImageAnnouncement" : "adminPublishImageAnnouncement")
                     : (toTeachers ? "adminPublishTeacherAnnouncement" : "adminPublishAnnouncement");
-                const result = await postGas({ mode, adminId: ADMIN_ID, adminToken: adminToken, title, body, ...(images.length ? { images } : {}) }, images.length ? 60000 : 12000);
+                const result = await postGas({ mode, adminId: ADMIN_ID, adminToken: adminToken, title, body, ...(toSelected ? { recipients } : {}), ...(images.length ? { images } : {}) }, images.length ? 60000 : 12000);
                 if (result.status !== "success") { status.textContent = "配信できませんでした：" + conversationError(result.message); return; }
                 titleInput.value = "";
                 bodyInput.value = "";
@@ -1269,6 +1365,10 @@
                 status.textContent = `${target}に配信しました。`;
                 // 次の配信で対象を間違えないように、全員に戻す
                 document.getElementById("news-form-audience").value = "all";
+                selectedRecipients.clear();
+                document.getElementById("news-recipient-search").value = "";
+                renderRecipients();
+                updateRecipientPicker();
                 await loadAdminAnnouncements();
             } catch (error) {
                 // 通信が切れても配信できている場合があるので、一覧で確かめてもらう
@@ -1423,6 +1523,7 @@
 
         function renderUsers(users) {
             setConversationUsers(users);
+            setRecipientUsers(users);
             teacherCount = users.filter(u => u.grade === "先生").length;
             const userBody = document.getElementById("user-table-body");
             userBody.innerHTML = "";
