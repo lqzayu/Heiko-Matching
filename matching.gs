@@ -579,11 +579,12 @@ function doPost(e) {
         // 表示時間が終わった募集はシートに残るが、管理画面には出さない
         const postedAt = new Date(recruitRows[j][4]).getTime();
         if (Number.isNaN(postedAt) || overviewNow >= postedAt + normalizeRecruitmentDuration(recruitRows[j][7]) * 60 * 1000) continue;
+        const author = currentRecruitAuthor(findUserRow(userRows, recruitRows[j][5]), recruitRows[j]);
         posts.push({
           rowIndex: j + 1,
-          name: recruitRows[j][0],
-          grade: recruitRows[j][1],
-          dept: recruitRows[j][2],
+          name: author.name,
+          grade: author.grade,
+          dept: author.dept,
           content: recruitRows[j][3],
           time: recruitRows[j][4],
           email: recruitRows[j][5],
@@ -1287,14 +1288,16 @@ function doPost(e) {
 
         const blockKey = [cleanCell(data.email), cleanCell(rows[i][5])].sort().join("\u0001");
         if (now < expiresAt && !blockedPairs[blockKey]) {
+          const authorRow = findUserRow(userRows, rows[i][5]);
+          const author = currentRecruitAuthor(authorRow, rows[i]);
           list.push({
-            name: rows[i][0],
-            grade: cleanCell(rows[i][5]) === ADMIN_USER_ID ? ADMIN_GRADE : rows[i][1],
-            dept: rows[i][2],
+            name: author.name,
+            grade: author.grade,
+            dept: author.dept,
             content: rows[i][3],
             time: postTime,
             email: rows[i][5],
-            profileImage: getPublicProfileImage(findUserRow(userRows, rows[i][5])),
+            profileImage: getPublicProfileImage(authorRow),
             tags: rows[i][6] || "",
             durationMinutes: durationMinutes
           });
@@ -2856,6 +2859,17 @@ function findUserRow(rows, identifier) {
   const key = cleanCell(identifier);
   if (!key) return null;
   return rows.find(row => cleanCell(row[0]) === key || cleanCell(row[5]) === key) || null;
+}
+
+// 募集に表示する名前・学年・学科は、投稿した時点ではなく今のプロフィールを使う。
+// プロフィールが見つからない項目は、投稿に保存した値を使う
+function currentRecruitAuthor(userRow, recruitRow) {
+  const userId = cleanCell(recruitRow[5]);
+  return {
+    name: (userRow && cleanCell(userRow[2])) || recruitRow[0],
+    grade: userId === ADMIN_USER_ID ? ADMIN_GRADE : (userRow && displayGrade(userRow[0], userRow[13])) || recruitRow[1],
+    dept: (userRow && cleanCell(userRow[14])) || recruitRow[2]
+  };
 }
 
 function getUserDisplayName(userRow, fallback) {

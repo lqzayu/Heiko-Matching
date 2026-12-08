@@ -1859,13 +1859,13 @@ html body .navbar button.heiko-bell { position:relative; display:inline-grid; pl
 .heiko-bell svg { width:22px; height:22px; }
 .heiko-bell-badge { position:absolute; top:2px; right:1px; min-width:17px; height:17px; padding:0 4px; box-sizing:border-box; display:grid; place-items:center; border-radius:999px; background:#ef4444; color:#ffffff; font-size:10px; font-weight:800; line-height:1; }
 .heiko-bell-badge[hidden] { display:none; }
-@media (min-width:769px) and (min-aspect-ratio:1/1) {
- html body .navbar > button.heiko-bell.heiko-bell { position:absolute; top:22px; right:10px; width:38px!important; min-width:0!important; height:38px!important; min-height:0!important; margin:0!important; padding:0!important; border:1px solid var(--ui-line)!important; border-radius:50%!important; background:var(--ui-paper)!important; color:var(--ui-ink)!important; box-shadow:none!important; }
+/* 横長：メニューの項目として並ぶ。未読の数は、メッセージと同じく右端に出す */
+@media (min-width:1200px) and (min-aspect-ratio:1/1) {
+ html body:has(> .navbar) .navbar .nav-secondary .heiko-bell-badge { position:static; margin-left:auto; min-width:22px; height:22px; padding:0 7px; font-size:11px; }
 }
-/* アイコンだけの細いメニューでは、ロゴの下に置く */
+/* アイコンだけの細いメニューでは、アイコンの右上に重ねる */
 @media (min-width:769px) and (max-width:1199px) and (min-aspect-ratio:1/1) {
- body:has(> .navbar > .heiko-bell) .navbar > .logo { margin-bottom:12px!important; }
- html body .navbar > button.heiko-bell.heiko-bell { position:relative; order:1; top:0; right:0; align-self:center; margin:0 0 16px!important; }
+ html body:has(> .navbar) .navbar .nav-secondary .heiko-bell-badge { top:3px; right:auto; left:calc(50% + 4px); }
 }
 .heiko-tour-body { max-height:42vh; overflow-y:auto; overflow-wrap:anywhere; }
 .news-dialog { width:min(560px, calc(100vw - 32px)); max-height:calc(100dvh - 48px); padding:0; border:1px solid var(--ui-line); border-radius:20px; background:var(--ui-paper); color:var(--ui-ink); box-shadow:0 30px 80px rgba(0,0,0,.3); overflow:hidden; }

@@ -86,13 +86,17 @@
     function placeBell() {
         if (!bell) return;
         const navbar = document.querySelector(".navbar");
-        const secondary = navbar && navbar.querySelector(".nav-secondary");
-        // 横長はメニューのロゴの横、縦長は上のアイコンの並びの先頭
-        if (window.matchMedia(WIDE_QUERY).matches || !secondary) {
-            if (navbar && bell.parentElement !== navbar) navbar.appendChild(bell);
-        } else if (secondary.firstElementChild !== bell) {
-            secondary.prepend(bell);
+        if (!navbar) return;
+        const secondary = navbar.querySelector(".nav-secondary");
+        if (!secondary) {
+            if (bell.parentElement !== navbar) navbar.appendChild(bell);
+            return;
         }
+        // 横長はメニュー下の「使い方」のすぐ上、縦長は上のアイコンの並びの先頭
+        const guide = window.matchMedia(WIDE_QUERY).matches ? secondary.querySelector(':scope > [data-nav-key="guide"]') : null;
+        const before = guide || secondary.firstElementChild;
+        if (before === bell || (guide && bell.nextElementSibling === guide)) return;
+        secondary.insertBefore(bell, before);
     }
 
     function installBell() {
@@ -101,7 +105,7 @@
         bell.type = "button";
         bell.className = "nav-item heiko-bell";
         bell.setAttribute("data-no-busy", "");
-        bell.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.6 2.2H4.4L6 16ZM10 21a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="heiko-bell-badge" hidden></span>';
+        bell.innerHTML = '<span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.6 2.2H4.4L6 16ZM10 21a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="nav-label">お知らせ</span><span class="heiko-bell-badge" hidden></span>';
         bell.addEventListener("click", openPanel);
         document.querySelector(".navbar").appendChild(bell);
         placeBell();
