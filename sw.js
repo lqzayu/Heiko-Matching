@@ -18,8 +18,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || "新着メッセージ";
   const options = {
     body: data.body || "新しいメッセージが届きました",
-    icon: "icon-192.png?v=20261209a",
-    badge: "icon-badge-96.png?v=20261209a",
+    icon: "icon-192.png?v=20261209b",
+    badge: "icon-badge-96.png?v=20261209b",
     data: { url: data.url || "messages.html" }
   };
   // 同じ相手からの通知は1つにまとめて、新しい内容で知らせ直す
