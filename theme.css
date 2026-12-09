@@ -161,10 +161,8 @@ button:disabled { opacity:.5!important; cursor:wait; transform:none!important; }
  -webkit-text-fill-color:var(--ui-ink)!important; font-weight:800; letter-spacing:-.04em;
 }
 .logo::before {
- content:""; display:block; width:26px; height:30px; margin:0;
- border:2px solid var(--ui-green); border-radius:15px 15px 4px 4px;
- background:var(--ui-lime); box-shadow:5px 0 0 -1px var(--ui-bg),7px 0 0 -1px var(--ui-green);
- transform:rotate(-8deg);
+ content:""; display:block; flex:0 0 auto; width:32px!important; height:32px!important; margin:0!important;
+ border:0; border-radius:0!important; background:url("icon-192.png?v=20261209a") center/contain no-repeat!important; box-shadow:none!important; transform:none;
 }
 .nav-links {
  display:flex; align-items:center; gap:4px; position:relative; z-index:101; pointer-events:auto;
@@ -596,9 +594,6 @@ button:not(:disabled):active,.nav-item:active,.footer-links a:active {
  .logo,.logo-text,.logo-text span {
   color:var(--ui-ink)!important;
   -webkit-text-fill-color:var(--ui-ink)!important;
- }
- .logo::before {
-  box-shadow:5px 0 0 -1px var(--ui-bg),7px 0 0 -1px var(--ui-green);
  }
  .nav-item:hover,.nav-item.active,.footer-links a:hover {
   background:var(--ui-soft)!important;
