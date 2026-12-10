@@ -32,11 +32,15 @@ function allOk(label, results) {
 export function setup() {
   if (IDS.length < 3 || !PASSWORD) fail('TEST_USERS に3つ以上のID、TEST_PASSWORD にパスワードを指定してください');
   if (IDS.some(id => id.toLowerCase() === 'admin')) fail('管理者アカウントは使わないでください');
-  return IDS.map(id => {
+  const users = IDS.map(id => {
     const result = send({ mode: 'login', email: id, password: PASSWORD });
     if (result.status !== 'success') fail(`${id} でログインできません: ${result.message}`);
     return { id: result.message.userId, token: result.message.sessionToken };
   });
+  // 本番のGASが古いままだと意味のある結果にならないので、何も投稿する前に止める
+  const memo = send({ mode: 'getMemo', userId: users[0].id, sessionToken: users[0].token });
+  if (memo.status !== 'success') fail(`本番のGASが古いようです。再デプロイしてから実行してください（${memo.message}）`);
+  return users;
 }
 
 export default function (users) {
@@ -92,6 +96,7 @@ export default function (users) {
 }
 
 export function teardown(users) {
-  together(users.map(u => ({ mode: 'deleteRecruitment', email: u.id, sessionToken: u.token })));
+  // 二重に保存されていた場合に備えて、2回消す
+  for (let i = 0; i < 2; i++) together(users.map(u => ({ mode: 'deleteRecruitment', email: u.id, sessionToken: u.token })));
   together(users.map(u => ({ mode: 'saveMemo', userId: u.id, text: '', sessionToken: u.token })));
 }
