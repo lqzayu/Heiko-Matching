@@ -52,7 +52,12 @@ export default function (users) {
     const result = send({ mode: 'getRecruitments', email: users[0].id, ...auth(users[0]) });
     return result.status === 'success' ? result.message.filter(p => users.some(u => u.id === p.email)) : [];
   };
-  const exactly = (list, owners, content) => list.length === owners.length && owners.every(u => list.filter(p => p.email === u.id && p.content === content(u)).length === 1);
+  const exactly = (list, owners, content) => {
+    const ok = list.length === owners.length && owners.every(u => list.filter(p => p.email === u.id && p.content === content(u)).length === 1);
+    // 失敗したときは、実際に何が残っていたかを表示する
+    if (!ok) console.error(`期待: ${owners.map(u => u.id).join(', ')} が1件ずつ / 実際: ${list.map(p => `${p.email}「${p.content}」`).join(', ') || 'なし'}`);
+    return ok;
+  };
 
   // 1. 全員が同時に募集を投稿する
   const first = u => `【テスト】初回 ${u.id} ${run}`;
@@ -82,7 +87,9 @@ export default function (users) {
   sleep(3);
   senders.forEach(u => {
     const result = send({ mode: 'getMessages', user1: target.id, user2: u.id, ...auth(target) });
-    check(result, { 'メッセージが欠けも二重もなく届く': r => r.status === 'success' && r.message.filter(m => m.text === message(u).text).length === 1 });
+    const count = result.status === 'success' ? result.message.filter(m => m.text === message(u).text).length : -1;
+    if (count !== 1) console.error(`${u.id} のメッセージ: 1件のはずが ${count < 0 ? result.message : `${count}件`}`);
+    check(count, { 'メッセージが欠けも二重もなく届く': n => n === 1 });
   });
 
   // 5. 全員が同時にメモを保存する
@@ -91,7 +98,9 @@ export default function (users) {
   sleep(2);
   users.forEach(u => {
     const result = send({ mode: 'getMemo', userId: u.id, ...auth(u) });
-    check(result, { '自分のメモが正しく読める': r => r.status === 'success' && r.message.text === memo(u) });
+    const ok = result.status === 'success' && result.message.text === memo(u);
+    if (!ok) console.error(`${u.id} のメモ: ${result.status === 'success' ? `「${result.message.text}」` : result.message}`);
+    check(ok, { '自分のメモが正しく読める': value => value });
   });
 }
 

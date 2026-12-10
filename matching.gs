@@ -426,6 +426,7 @@ function doPost(e) {
       const lock = LockService.getScriptLock();
       if (!lock.tryLock(10000)) return createRes("error", "混み合っています。少し待ってからお試しください");
       try {
+        SpreadsheetApp.flush();
         const sheet = getOrCreateSheet(ss, MEMO_SHEET, ["UserID", "内容", "更新日時"]);
         const last = sheet.getLastRow();
         const ids = last > 1 ? sheet.getRange(2, 1, last - 1, 1).getValues() : [];
@@ -1347,6 +1348,7 @@ function doPost(e) {
       const lock = LockService.getScriptLock();
       if (!lock.tryLock(10000)) return createRes("error", "混み合っています。少し待ってからお試しください");
       try {
+        SpreadsheetApp.flush(); // 鍵を待つ間にほかの処理が書いた内容を、読み直せるようにする
         ensureRecruitmentDurationColumn(sheetRecruit);
         const rows = sheetRecruit.getLastRow() > 0 ? sheetRecruit.getDataRange().getValues() : [];
         let existingRowIndex = -1;
@@ -1487,6 +1489,7 @@ function doPost(e) {
           return createRes("error", "チャットの保存処理が混み合っています。数秒後にもう一度お試しください");
         }
 
+        SpreadsheetApp.flush(); // 鍵を待つ間にほかの処理が書いた内容を、読み直せるようにする
         if (chatMessageExists(sheetChat, fromUser, requestId)) {
           deleteChatAttachmentUrls(attachmentUrls);
           return createRes("success", "SENT");
@@ -3211,7 +3214,16 @@ function constantTimeEquals(left, right) {
 
 function getOrCreateSheet(ss, name, headers) {
   let sheet = ss.getSheetByName(name);
-  if (!sheet) sheet = ss.insertSheet(name);
+  if (!sheet) {
+    try {
+      sheet = ss.insertSheet(name);
+    } catch (error) {
+      // ほかの処理が先に作った場合は、読み直してそれを使う
+      SpreadsheetApp.flush();
+      sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+      if (!sheet) throw error;
+    }
+  }
   if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
   return sheet;
 }
@@ -3468,6 +3480,7 @@ function removeRecruitRows(sheet, matches, limit) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return null;
   try {
+    SpreadsheetApp.flush();
     const rows = sheet.getDataRange().getValues();
     let removed = 0;
     for (let i = rows.length - 1; i >= 1 && !(limit && removed >= limit); i--) {
@@ -4661,6 +4674,7 @@ function sendMessageFromLine(ss, userRows, senderRow, partnerId, rawText, lineMe
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return { ok: false, reason: "混み合っています。もう一度送ってください" };
   try {
+    SpreadsheetApp.flush();
     ensureChatColumns(sheetChat);
     // LINE は同じ通信を送り直すことがあるので、二重に保存しない
     if (chatMessageExists(sheetChat, fromUser, requestId)) return { ok: true, partnerName: partnerName };
