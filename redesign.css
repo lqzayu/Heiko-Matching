@@ -340,13 +340,13 @@ html[data-theme="dark"] body[data-page="index"] :is(.toggle-password-btn, .toggl
 }
 
 /* ダークモード：光のにじみや半透明の重ねがあると霞んで見えるので、平らな色で塗る */
-html[data-theme="dark"] body[data-page] { background:var(--ui-bg)!important; background-image:none!important; --glass-surface:var(--ui-paper); --glass-surface-strong:var(--ui-paper); --glass-highlight:transparent; --glass-border:var(--ui-line); --heiko-recruit-panel-bg:var(--ui-paper); --heiko-recruit-panel-border:var(--ui-line); --heiko-recruit-orb:transparent; }
+html[data-theme="dark"] body[data-page] { background:var(--ui-bg)!important; background-image:none!important; --glass-surface:var(--ui-paper); --glass-surface-strong:var(--ui-paper); --glass-highlight:transparent; --glass-border:var(--ui-line); --heiko-recruit-button-bg:linear-gradient(135deg,#1689b5 0%,#355fca 100%);; }
 html[data-theme="dark"] body[data-page] .navbar { background:var(--ui-paper)!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
 html[data-theme="dark"] body[data-page] .footer { background:var(--ui-bg)!important; box-shadow:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
 html[data-theme="dark"] body[data-page] :is(.card, .panel, .dm-card, .sidebar-form, .login-card, .profile-card, .user-card, .ev-card, .reaction-box, .my-post-card) { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
 html[data-theme="dark"] body[data-page="main"] .sidebar .mypage-area { background:var(--ui-paper)!important; }
 @media (prefers-color-scheme: dark) {
- html:not([data-theme="light"]) body[data-page] { background:var(--ui-bg)!important; background-image:none!important; --glass-surface:var(--ui-paper); --glass-surface-strong:var(--ui-paper); --glass-highlight:transparent; --glass-border:var(--ui-line); --heiko-recruit-panel-bg:var(--ui-paper); --heiko-recruit-panel-border:var(--ui-line); --heiko-recruit-orb:transparent; }
+ html:not([data-theme="light"]) body[data-page] { background:var(--ui-bg)!important; background-image:none!important; --glass-surface:var(--ui-paper); --glass-surface-strong:var(--ui-paper); --glass-highlight:transparent; --glass-border:var(--ui-line); --heiko-recruit-button-bg:linear-gradient(135deg,#1689b5 0%,#355fca 100%);; }
  html:not([data-theme="light"]) body[data-page] .navbar { background:var(--ui-paper)!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
  html:not([data-theme="light"]) body[data-page] .footer { background:var(--ui-bg)!important; box-shadow:none!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
  html:not([data-theme="light"]) body[data-page] :is(.card, .panel, .dm-card, .sidebar-form, .login-card, .profile-card, .user-card, .ev-card, .reaction-box, .my-post-card) { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }

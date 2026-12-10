@@ -403,52 +403,112 @@ function installPageRefreshButton() {
     (stack || document.body).appendChild(button);
 }
 
-function installRecruitmentPostButton() {
-    // QUICK MATCH カード（募集投稿への導線）はホーム画面だけに出す。ほかのページでは本来の内容を最上部に表示する
-    if (!document.body || document.body.dataset.page !== "main" || document.getElementById("heiko-recruit-post-panel")) return;
-    const navbar = document.querySelector(".navbar");
-    const refreshButton = document.getElementById("heiko-page-refresh");
-    if (!navbar || !refreshButton) return;
-
-    const panel = document.createElement("section");
-    panel.id = "heiko-recruit-post-panel";
-    panel.className = "heiko-recruit-post-panel";
-    const currentRecruitment = document.getElementById("my-post-area");
-    if (currentRecruitment) {
-        panel.classList.add("is-sidebar-action");
-        currentRecruitment.insertAdjacentElement("afterend", panel);
-    } else {
-        const main = document.querySelector("main");
-        if (!main) return;
-        panel.classList.add("is-page-action");
-        main.insertAdjacentElement("beforebegin", panel);
-    }
-
-    const copy = document.createElement("div");
-    copy.className = "heiko-recruit-post-copy";
-    copy.innerHTML = "<span>QUICK MATCH</span><strong>いっしょに勉強する仲間を探そう</strong><small>学年・学科はマイページの設定が使われます</small>";
-    const actions = document.createElement("div");
-    actions.className = "heiko-recruit-post-actions";
-    const button = document.createElement("a");
-    button.id = "heiko-recruit-post";
-    button.className = "heiko-recruit-post";
-    button.href = "main.html?tab=recruit";
-    button.setAttribute("aria-label", "募集を投稿する");
-    button.innerHTML = "<span class=\"heiko-recruit-post-icon\" aria-hidden=\"true\">＋</span><span>募集を投稿する</span><span class=\"heiko-recruit-post-arrow\" aria-hidden=\"true\">→</span>";
-    panel.appendChild(copy);
-    actions.appendChild(button);
-    actions.appendChild(refreshButton);
-    panel.appendChild(actions);
-
-    if (document.body.dataset.page !== "junior-meister") {
-        const promo = document.createElement("div");
-        promo.className = "heiko-jm-promo";
-        promo.innerHTML = "<p>ジュニアマイスターを計算してみませんか？<span class=\"jm-beta-badge\">β版</span></p><a class=\"heiko-jm-promo-link\" href=\"junior-meister.html\"><span>点数を計算する</span><span class=\"heiko-recruit-post-arrow\" aria-hidden=\"true\">→</span></a>";
-        panel.appendChild(promo);
-    }
-
+// ホームのメモ欄。開いてすぐ書けて、入力するとこの端末とサーバーに自動で保存する（どの端末でも同じ内容）。
+// 通信できないときは端末に残しておき、次に開いたときに送る
+function installHomeMemo() {
+    if (!document.body || document.body.dataset.page !== "main" || document.getElementById("heiko-memo")) return;
+    // ホームは一覧の見出しに更新ボタンがあるので、共通の更新ボタンは出さない
+    document.getElementById("heiko-page-refresh")?.remove();
     const headerActions = document.getElementById("heiko-header-actions");
     if (headerActions && !headerActions.children.length) headerActions.remove();
+
+    const currentRecruitment = document.getElementById("my-post-area");
+    const userId = localStorage.getItem("userId") || localStorage.getItem("userEmail");
+    // 管理者がほかの利用者の画面を見ている間は、その人のメモを出さない
+    if (!currentRecruitment || !userId || localStorage.getItem("isImpersonating") === "true") return;
+    const key = `heiko-memo:${userId}`;
+    const stateKey = `heiko-memo-state:${userId}`;
+
+    const panel = document.createElement("section");
+    panel.id = "heiko-memo";
+    panel.className = "heiko-memo";
+    panel.innerHTML = '<label for="heiko-memo-text">📝 メモ</label><textarea id="heiko-memo-text" rows="8" maxlength="2000" placeholder="ここに直接書けます（持ち物、提出物、テスト範囲など）"></textarea><small role="status">自分だけが見られます。ほかの端末でも同じ内容になります</small>';
+    const text = panel.querySelector("textarea");
+    const status = panel.querySelector("small");
+
+    const read = (name, fallback) => { try { return localStorage.getItem(name) ?? fallback; } catch (error) { return fallback; } };
+    const write = (name, value) => { try { localStorage.setItem(name, value); } catch (error) { console.warn("メモを端末に保存できませんでした", error); } };
+    // dirty: まだサーバーに送れていない変更がある / at: 最後にサーバーと合わせたときの更新時刻
+    const readState = () => { try { return JSON.parse(read(stateKey, "{}")) || {}; } catch (error) { return {}; } };
+    const writeState = state => write(stateKey, JSON.stringify(state));
+    text.value = read(key, "");
+
+    let timer = null;
+    let saving = false;
+    // GAS が古いと知らない操作は「ログインの有効期限」と返るため、ここでは自動ログアウトしない
+    const call = async (payload, keepalive) => {
+        const response = await fetch("https://script.google.com/macros/s/AKfycbyQgkizdGw9MiZjxtlxAHpfMXw5ehLfj9HkzDcR9YLRo1Cm11kfEp4cWYqnNBdDR96w/exec", {
+            method: "POST",
+            keepalive: Boolean(keepalive),
+            body: JSON.stringify({ ...payload, userId, sessionToken: localStorage.getItem("sessionToken") || "" })
+        });
+        const result = await response.json();
+        if (result.status !== "success") throw new Error(result.message);
+        return result.message;
+    };
+    const failed = error => {
+        console.warn("メモをサーバーと合わせられませんでした", error);
+        status.textContent = "この端末には保存しました。サーバーへはあとで送ります";
+    };
+
+    async function save(keepalive) {
+        clearTimeout(timer);
+        if (saving || !readState().dirty || !localStorage.getItem("sessionToken")) return;
+        saving = true;
+        const sent = text.value;
+        try {
+            const result = await call({ mode: "saveMemo", text: sent }, keepalive);
+            // 送っている間に書き足していたら、まだ未送信にしておく
+            writeState({ at: result.updatedAt, dirty: text.value !== sent });
+            if (text.value === sent) status.textContent = "保存しました";
+        } catch (error) {
+            failed(error);
+            return;
+        } finally {
+            saving = false;
+        }
+        if (readState().dirty) timer = setTimeout(save, 1500);
+    }
+
+    async function load() {
+        try {
+            const server = await call({ mode: "getMemo" });
+            const state = readState();
+            if (state.dirty) return save();
+            const local = text.value;
+            // この端末で初めて合わせるときは、端末にだけあったメモを失わないようにする
+            if (state.at === undefined && local && local !== server.text) {
+                text.value = server.text ? `${server.text}\n${local}` : local;
+                write(key, text.value);
+                writeState({ at: server.updatedAt, dirty: true });
+                return save();
+            }
+            text.value = server.text;
+            write(key, server.text);
+            writeState({ at: server.updatedAt, dirty: false });
+        } catch (error) {
+            failed(error);
+        }
+    }
+
+    text.addEventListener("input", () => {
+        write(key, text.value);
+        writeState({ ...readState(), dirty: true });
+        status.textContent = "入力中…";
+        clearTimeout(timer);
+        timer = setTimeout(save, 1500);
+    });
+    text.addEventListener("blur", () => save());
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") save(true);
+        else if (document.activeElement !== text) load();
+    });
+    // 別のタブで書き換えたら、こちらにも反映する
+    window.addEventListener("storage", event => {
+        if (event.key === key && document.activeElement !== text) text.value = event.newValue || "";
+    });
+    currentRecruitment.insertAdjacentElement("afterend", panel);
+    load();
 }
 
 function prefetchHeikoPages() {
@@ -699,266 +759,6 @@ function installHeikoSharedStyles() {
             right: 16px;
             z-index: 1000;
         }
-        .heiko-recruit-post {
-            display: inline-flex;
-            width: 100%;
-            box-sizing: border-box;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            min-height: 44px;
-            padding: 9px 16px;
-            margin: 0;
-            border: 1px solid rgba(12, 122, 128, .16);
-            border-radius: 12px;
-            background: linear-gradient(135deg, #129fa6 0%, #0b7782 100%);
-            color: #ffffff;
-            font: inherit;
-            font-size: 14px;
-            font-weight: 800;
-            line-height: 1;
-            letter-spacing: .02em;
-            text-decoration: none;
-            box-shadow: 0 8px 18px rgba(11, 119, 130, .24);
-            transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
-            white-space: nowrap;
-        }
-        .heiko-recruit-post:hover {
-            transform: translateY(-1px);
-            filter: brightness(1.05);
-            box-shadow: 0 11px 22px rgba(11, 119, 130, .3);
-        }
-        .heiko-recruit-post:focus-visible {
-            outline: 3px solid rgba(28, 189, 197, .35);
-            outline-offset: 2px;
-        }
-        .heiko-recruit-post span:first-child {
-            font-size: 19px;
-            line-height: 12px;
-        }
-        :root {
-            --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(61, 212, 219, .2), transparent 36%), linear-gradient(135deg, rgba(245, 255, 255, .96), rgba(232, 250, 250, .9));
-            --heiko-recruit-panel-border: rgba(23, 165, 171, .22);
-            --heiko-recruit-panel-shadow: 0 14px 30px rgba(13, 88, 96, .1);
-            --heiko-recruit-orb: rgba(25, 166, 172, .2);
-            --heiko-recruit-label: #07828a;
-            --heiko-recruit-title: var(--ui-ink, #12384a);
-            --heiko-recruit-muted: var(--ui-muted, #5d7782);
-            --heiko-recruit-button-bg: linear-gradient(135deg, #11a7ad 0%, #087a85 100%);
-            --heiko-recruit-button-border: rgba(7, 110, 117, .18);
-            --heiko-recruit-button-shadow: 0 10px 20px rgba(5, 119, 130, .26);
-            --heiko-recruit-button-hover-shadow: 0 14px 26px rgba(5, 119, 130, .32);
-            --heiko-recruit-refresh-bg: rgba(255, 255, 255, .64);
-            --heiko-recruit-refresh-hover: rgba(255, 255, 255, .92);
-            --heiko-recruit-refresh-border: rgba(18, 137, 145, .2);
-        }
-        :root[data-theme="dark"] {
-            --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(213,214,217,.23), transparent 39%), linear-gradient(135deg, rgba(59,60,63,.97), rgba(69,70,73,.95));
-            --heiko-recruit-panel-border: rgba(207,208,211,.36);
-            --heiko-recruit-panel-shadow: 0 18px 34px rgba(0, 0, 0, .3);
-            --heiko-recruit-orb: rgba(238,239,242,.34);
-            --heiko-recruit-label: #8bdcff;
-            --heiko-recruit-title: #f6f7f9;
-            --heiko-recruit-muted: #e9eaed;
-            --heiko-recruit-button-bg: linear-gradient(135deg, #1689b5 0%, #355fca 100%);
-            --heiko-recruit-button-border: rgba(240,241,244,.48);
-            --heiko-recruit-button-shadow: 0 11px 23px rgba(53,54,57,.42);
-            --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(53,54,57,.56);
-            --heiko-recruit-refresh-bg: rgba(48,49,52,.78);
-            --heiko-recruit-refresh-hover: rgba(74,75,78,.94);
-            --heiko-recruit-refresh-border: rgba(207,208,211,.38);
-        }
-        @media (prefers-color-scheme: dark) {
-            :root:not([data-theme="light"]) {
-                --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(213,214,217,.23), transparent 39%), linear-gradient(135deg, rgba(59,60,63,.97), rgba(69,70,73,.95));
-                --heiko-recruit-panel-border: rgba(207,208,211,.36);
-                --heiko-recruit-panel-shadow: 0 18px 34px rgba(0, 0, 0, .3);
-                --heiko-recruit-orb: rgba(238,239,242,.34);
-                --heiko-recruit-label: #8bdcff;
-                --heiko-recruit-title: #f6f7f9;
-                --heiko-recruit-muted: #e9eaed;
-                --heiko-recruit-button-bg: linear-gradient(135deg, #1689b5 0%, #355fca 100%);
-                --heiko-recruit-button-border: rgba(240,241,244,.48);
-                --heiko-recruit-button-shadow: 0 11px 23px rgba(53,54,57,.42);
-                --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(53,54,57,.56);
-                --heiko-recruit-refresh-bg: rgba(48,49,52,.78);
-                --heiko-recruit-refresh-hover: rgba(74,75,78,.94);
-                --heiko-recruit-refresh-border: rgba(207,208,211,.38);
-            }
-        }
-        .heiko-recruit-post-panel {
-            position: relative;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 18px;
-            box-sizing: border-box;
-            overflow: hidden;
-            padding: 18px;
-            border: 1px solid var(--heiko-recruit-panel-border);
-            border-radius: 20px;
-            background: var(--heiko-recruit-panel-bg);
-            box-shadow: var(--heiko-recruit-panel-shadow);
-        }
-        .heiko-recruit-post-panel::before {
-            position: absolute;
-            top: -44px;
-            right: -34px;
-            width: 110px;
-            height: 110px;
-            border: 1px solid var(--heiko-recruit-orb);
-            border-radius: 50%;
-            content: "";
-            pointer-events: none;
-        }
-        .heiko-recruit-post-copy {
-            position: relative;
-            z-index: 1;
-            display: grid;
-            gap: 4px;
-            min-width: 0;
-            color: var(--ui-ink, #164e63);
-        }
-        .heiko-recruit-post-copy span {
-            color: var(--heiko-recruit-label);
-            font-size: 10px;
-            font-weight: 900;
-            letter-spacing: .14em;
-        }
-        .heiko-recruit-post-copy strong {
-            color: var(--heiko-recruit-title);
-            font-size: 15px;
-            line-height: 1.45;
-        }
-        .heiko-recruit-post-copy small {
-            color: var(--heiko-recruit-muted);
-            font-size: 11px;
-            line-height: 1.45;
-        }
-        .heiko-recruit-post-actions {
-            position: relative;
-            z-index: 1;
-            display: grid;
-            flex: 0 0 218px;
-            gap: 8px;
-        }
-        .heiko-recruit-post-panel.is-sidebar-action {
-            width: 100%;
-            padding: 17px;
-        }
-        .heiko-recruit-post-panel.is-sidebar-action .heiko-recruit-post-copy strong {
-            font-size: 14px;
-        }
-        .heiko-recruit-post-panel.is-sidebar-action .heiko-recruit-post-actions {
-            flex-basis: auto;
-            width: 100%;
-        }
-        .heiko-recruit-post-panel.is-sidebar-action {
-            display: grid;
-        }
-        .heiko-recruit-post-panel.is-page-action {
-            width: min(calc(100% - 32px), 1080px);
-            margin: 20px auto 0;
-            flex-wrap: wrap;
-        }
-        .heiko-jm-promo {
-            position: relative;
-            z-index: 1;
-            flex: 1 0 100%;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding-top: 14px;
-            border-top: 1px dashed var(--heiko-recruit-panel-border);
-        }
-        .heiko-jm-promo p {
-            margin: 0;
-            color: var(--heiko-recruit-title);
-            font-size: 13px;
-            font-weight: 800;
-            line-height: 1.5;
-        }
-        .heiko-jm-promo-link {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            min-height: 40px;
-            padding: 8px 14px;
-            box-sizing: border-box;
-            border: 1px solid var(--heiko-recruit-refresh-border);
-            border-radius: 12px;
-            background: var(--heiko-recruit-refresh-bg);
-            color: var(--heiko-recruit-label);
-            font-size: 13px;
-            font-weight: 800;
-            text-decoration: none;
-            white-space: nowrap;
-            transition: transform .2s ease, background .2s ease, box-shadow .2s ease;
-        }
-        .heiko-jm-promo-link:hover {
-            transform: translateY(-1px);
-            background: var(--heiko-recruit-refresh-hover);
-            box-shadow: 0 7px 15px rgba(13, 88, 96, .1);
-        }
-        .heiko-jm-promo-link:hover .heiko-recruit-post-arrow {
-            transform: translateX(3px);
-        }
-        .heiko-jm-promo-link:focus-visible {
-            outline: 3px solid rgba(28, 189, 197, .35);
-            outline-offset: 2px;
-        }
-        .heiko-recruit-post-panel.is-sidebar-action .heiko-jm-promo {
-            display: grid;
-            gap: 10px;
-        }
-        .heiko-recruit-post-panel.is-sidebar-action .heiko-jm-promo-link {
-            width: 100%;
-        }
-        .heiko-recruit-post-panel .heiko-recruit-post {
-            min-height: 50px;
-            padding: 11px 15px;
-            border: 1px solid var(--heiko-recruit-button-border);
-            border-radius: 14px;
-            background: var(--heiko-recruit-button-bg);
-            box-shadow: var(--heiko-recruit-button-shadow);
-        }
-        .heiko-recruit-post-panel .heiko-recruit-post:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--heiko-recruit-button-hover-shadow);
-        }
-        .heiko-recruit-post-icon {
-            display: inline-grid;
-            width: 22px;
-            height: 22px;
-            place-items: center;
-            border-radius: 8px;
-            background: rgba(255, 255, 255, .2);
-            font-size: 19px !important;
-            line-height: 1 !important;
-        }
-        .heiko-recruit-post-arrow {
-            margin-left: auto;
-            font-size: 18px;
-            line-height: 1;
-            transition: transform .2s ease;
-        }
-        .heiko-recruit-post:hover .heiko-recruit-post-arrow {
-            transform: translateX(3px);
-        }
-        .heiko-recruit-post-actions .heiko-page-refresh {
-            min-height: 36px;
-            border-color: var(--heiko-recruit-refresh-border);
-            border-radius: 12px;
-            background: var(--heiko-recruit-refresh-bg);
-            color: var(--heiko-recruit-title);
-            box-shadow: none;
-        }
-        .heiko-recruit-post-actions .heiko-page-refresh:hover {
-            background: var(--heiko-recruit-refresh-hover);
-            box-shadow: 0 7px 15px rgba(13, 88, 96, .1);
-        }
         @keyframes heiko-refresh-spin {
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
@@ -984,48 +784,10 @@ function installHeikoSharedStyles() {
                 padding: 6px 9px;
                 border-radius: 11px;
             }
-            .heiko-recruit-post {
-                min-height: 38px;
-                padding: 8px 9px;
-                border-radius: 11px;
-                font-size: 12px;
-            }
-            .heiko-recruit-post-panel,
-            .heiko-recruit-post-panel.is-page-action {
-                width: calc(100% - 24px);
-                margin: 14px auto 0;
-                padding: 15px;
-                border-radius: 18px;
-            }
-            .heiko-recruit-post-panel {
-                display: grid;
-                gap: 14px;
-            }
-            .heiko-recruit-post-actions {
-                width: 100%;
-                flex-basis: auto;
-            }
-            .heiko-recruit-post-panel .heiko-recruit-post {
-                min-height: 48px;
-                font-size: 14px;
-            }
-            .heiko-jm-promo {
-                display: grid;
-                gap: 10px;
-            }
-            .heiko-jm-promo-link {
-                width: 100%;
-            }
         }
         @media (max-width: 380px) {
             .navbar > .heiko-header-actions {
                 min-width: 112px;
-            }
-            .heiko-recruit-post {
-                font-size: 11px;
-            }
-            .heiko-recruit-post span:first-child {
-                font-size: 16px;
             }
         }
         @media (max-aspect-ratio: 4/5) {
@@ -1034,6 +796,10 @@ function installHeikoSharedStyles() {
                 align-self: center;
             }
         }
+        .heiko-memo { display:flex; flex-direction:column; gap:8px; box-sizing:border-box; width:100%; padding:16px; border:1px solid var(--ui-line); border-radius:20px; background:var(--ui-paper); text-align:left; }
+        .heiko-memo label { color:var(--ui-ink); font-size:14px; font-weight:800; }
+        html body[data-page="main"] .heiko-memo textarea { width:100%; box-sizing:border-box; min-height:180px; margin:0; padding:12px; border-radius:12px!important; font-family:inherit; font-size:16px; line-height:1.7; resize:vertical; }
+        .heiko-memo small { color:var(--ui-muted); font-size:11px; }
     `;
     document.head.appendChild(style);
 }
@@ -1609,7 +1375,7 @@ document.addEventListener("DOMContentLoaded", () => {
     installMenuButtonAccessibility();
     installPageHelp();
     installPageRefreshButton();
-    installRecruitmentPostButton();
+    installHomeMemo();
     installHeikoSideNav();
     installHeikoPwaSupport();
     installHeikoFooterNavigation();

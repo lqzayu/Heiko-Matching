@@ -19,7 +19,7 @@ const ID_CHANGE_INTERVAL_DAYS = 30;
 // 問い合わせと会話閲覧ログは、その時点の記録なので書き換えない
 const USER_ID_SHEETS = [
   ["募集", [5]], ["チャット", [0, 1]], ["chat-copy", [0, 1]], ["チャット非表示", [0, 1]], ["ブロック", [0, 1]], ["AIログ", [2]], ["JM計算", [0]],
-  ["リアクション", [1, 2]], ["LINE連携", [0]], ["オンライン状況", [0]], ["お知らせ既読", [0]], ["通報", [1, 2, 4]]
+  ["リアクション", [1, 2]], ["LINE連携", [0]], ["オンライン状況", [0]], ["お知らせ既読", [0]], ["通報", [1, 2, 4]], ["メモ", [0]]
 ];
 // 通知の送り先は書き換えずに消す（変更後にログインし直して、もう一度オンにする）
 const USER_ID_RESET_SHEETS = [["Web通知", [0]], ["Android通知", [0]]];
@@ -46,15 +46,18 @@ const UNAVAILABLE_ID_MESSAGE = "このユーザーIDは使用できません。�
 // 通報・問い合わせ・chat-copy は、嫌がらせなどの確認に使う記録なので残す
 const USER_DATA_SHEETS = [
   ["募集", [5]], ["チャット", [0, 1]], ["チャット非表示", [0, 1]], ["ブロック", [0, 1]], ["AIログ", [2]], ["JM計算", [0]],
-  ["リアクション", [1, 2]], ["LINE連携", [0]], ["オンライン状況", [0]], ["Web通知", [0]], ["Android通知", [0]], ["Android通知ログ", [1]], ["お知らせ既読", [0]]
+  ["リアクション", [1, 2]], ["LINE連携", [0]], ["オンライン状況", [0]], ["Web通知", [0]], ["Android通知", [0]], ["Android通知ログ", [1]], ["お知らせ既読", [0]], ["メモ", [0]]
 ];
 // ここにIDが残っていれば、以前だれかが使ったIDとみなす
 const USED_ID_TRACE_SHEETS = [
   ["チャット", [0, 1]], ["chat-copy", [0, 1]], ["チャット非表示", [0, 1]], ["ブロック", [0, 1]], ["AIログ", [2]],
-  ["JM計算", [0]], ["リアクション", [1, 2]], ["LINE連携", [0]], ["通報", [1, 2]]
+  ["JM計算", [0]], ["リアクション", [1, 2]], ["LINE連携", [0]], ["通報", [1, 2]], ["メモ", [0]]
 ];
 // クイックリアクションはチャットとは別に保存し、プッシュ通知やLINEは送らない
 const REACTION_SHEET = "リアクション";
+// ホームのメモ
+const MEMO_SHEET = "メモ";
+const MEMO_LIMIT = 2000;
 const REACTION_HEADERS = ["リアクションID", "送信者", "受信者", "内容", "日時", "状態"];
 const REACTION_TYPES = ["気になる！", "一緒に勉強したい！", "質問したい！"];
 const REACTION_SHOW_DAYS = 7;   // 受け取った人の画面に表示する日数
@@ -406,6 +409,36 @@ function doPost(e) {
       return createRes("error", "評価対象が見つかりません");
     }
 
+    // ===== ホームのメモ（ユーザーごとに1つ。どの端末でも同じ内容） =====
+    // 内容は「m:」を付けて保存する。「=」で始まる式や、日付・数字に自動変換されるのを防ぐため
+    if (mode === "getMemo") {
+      const userId = cleanCell(data.userId);
+      const sheet = ss.getSheetByName(MEMO_SHEET);
+      const rows = sheet && sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues() : [];
+      const row = rows.find(r => cleanCell(r[0]) === userId);
+      return createRes("success", { text: row ? String(row[1]).replace(/^m:/, "") : "", updatedAt: row ? new Date(row[2]).getTime() || 0 : 0 });
+    }
+
+    if (mode === "saveMemo") {
+      const userId = cleanCell(data.userId);
+      const text = maskUnsafeChars(data.text);
+      if (text.length > MEMO_LIMIT) return createRes("error", "メモは" + MEMO_LIMIT + "文字以内にしてください");
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(10000)) return createRes("error", "混み合っています。少し待ってからお試しください");
+      try {
+        const sheet = getOrCreateSheet(ss, MEMO_SHEET, ["UserID", "内容", "更新日時"]);
+        const last = sheet.getLastRow();
+        const ids = last > 1 ? sheet.getRange(2, 1, last - 1, 1).getValues() : [];
+        const index = ids.findIndex(r => cleanCell(r[0]) === userId);
+        const now = new Date();
+        sheet.getRange(index >= 0 ? index + 2 : last + 1, 1, 1, 3).setValues([[safeSheetText(userId, 64), "m:" + text, now]]);
+        SpreadsheetApp.flush();
+        return createRes("success", { text: text, updatedAt: now.getTime() });
+      } finally {
+        lock.releaseLock();
+      }
+    }
+
     // ===== JM計算の資格（ユーザーごとにサーバーへ保存） =====
     if (mode === "getJmEntries") {
       const userId = cleanCell(data.userId);
@@ -748,10 +781,7 @@ function doPost(e) {
 
       // 解除したあとに「先生」の表示が残らないよう、公開中の募集は削除する
       if (!makeTeacher && sheetRecruit && sheetRecruit.getLastRow() > 1) {
-        const recruitRows = sheetRecruit.getDataRange().getValues();
-        for (let r = recruitRows.length - 1; r >= 1; r--) {
-          if (cleanCell(recruitRows[r][5]) === targetUserId && cleanCell(recruitRows[r][1]) === TEACHER_GRADE) sheetRecruit.deleteRow(r + 1);
-        }
+        removeRecruitRows(sheetRecruit, row => cleanCell(row[5]) === targetUserId && cleanCell(row[1]) === TEACHER_GRADE);
       }
       return createRes("success", makeTeacher ? "TEACHER_SET" : "TEACHER_REMOVED");
     }
@@ -761,14 +791,9 @@ function doPost(e) {
       if (!sheetRecruit) return createRes("error", "シートが見つかりません");
 
       const targetEmail = data.targetEmail;
-      const recruitRows = sheetRecruit.getDataRange().getValues();
-      for (let k = recruitRows.length - 1; k >= 1; k--) {
-        if (recruitRows[k][5] === targetEmail) {
-          sheetRecruit.deleteRow(k + 1);
-          return createRes("success", "POST_DELETED");
-        }
-      }
-      return createRes("error", "対象の投稿が見つかりませんでした");
+      const removed = removeRecruitRows(sheetRecruit, row => row[5] === targetEmail, 1);
+      if (removed === null) return createRes("error", "混み合っています。少し待ってからお試しください");
+      return removed ? createRes("success", "POST_DELETED") : createRes("error", "対象の投稿が見つかりませんでした");
     }
 
     if (mode === "adminBanUser") {
@@ -803,12 +828,7 @@ function doPost(e) {
       else CacheService.getScriptCache().put(revokedKey, "1", Math.floor(USER_SESSION_DURATION_MS / 1000));
 
       if (!newStatus && targetEmail && sheetRecruit && sheetRecruit.getLastRow() > 1) {
-        const recruitRows = sheetRecruit.getDataRange().getValues();
-        for (let r = recruitRows.length - 1; r >= 1; r--) {
-          if (recruitRows[r][5] === targetEmail) {
-            sheetRecruit.deleteRow(r + 1);
-          }
-        }
+        removeRecruitRows(sheetRecruit, row => row[5] === targetEmail);
       }
 
       return createRes("success", newStatus ? "USER_UNBANNED" : "USER_BANNED");
@@ -1323,38 +1343,41 @@ function doPost(e) {
       if (!(SCHOOL_GRADES.includes(savedGrade) || savedGrade === TEACHER_GRADE || savedGrade === ADMIN_GRADE) || !isValidDepartment(savedGrade, savedDept)) return createRes("error", "マイページで学年と学科を設定してから投稿してください");
       const savedName = getUserDisplayName(requester, requesterId);
 
-      ensureRecruitmentDurationColumn(sheetRecruit);
-      const rows = sheetRecruit.getLastRow() > 0 ? sheetRecruit.getDataRange().getValues() : [];
-      let existingRowIndex = -1;
-      for (let i = 1; i < rows.length; i++) {
-        if (rows[i][5] === requesterId) {
-          existingRowIndex = i + 1;
-          break;
+      // 読んでから書くまでの間にほかの人の削除が入ると行番号がずれるので、順番に処理する
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(10000)) return createRes("error", "混み合っています。少し待ってからお試しください");
+      try {
+        ensureRecruitmentDurationColumn(sheetRecruit);
+        const rows = sheetRecruit.getLastRow() > 0 ? sheetRecruit.getDataRange().getValues() : [];
+        let existingRowIndex = -1;
+        for (let i = 1; i < rows.length; i++) {
+          if (rows[i][5] === requesterId) {
+            existingRowIndex = i + 1;
+            break;
+          }
         }
-      }
-      const durationMinutes = normalizeRecruitmentDuration(data.durationMinutes);
-      const rowData = [safeSheetText(savedName, 50), safeSheetText(savedGrade, 30), safeSheetText(savedDept, 50), safeSheetText(data.content, 2000), new Date(), requesterId, safeSheetText(data.tags || "", 500), durationMinutes];
+        const durationMinutes = normalizeRecruitmentDuration(data.durationMinutes);
+        const rowData = [safeSheetText(savedName, 50), safeSheetText(savedGrade, 30), safeSheetText(savedDept, 50), safeSheetText(data.content, 2000), new Date(), requesterId, safeSheetText(data.tags || "", 500), durationMinutes];
 
-      if (existingRowIndex !== -1) {
-        sheetRecruit.getRange(existingRowIndex, 1, 1, 8).setValues([rowData]);
-        return createRes("success", "UPDATED");
-      } else {
-        sheetRecruit.appendRow(rowData);
-        return createRes("success", "CREATED");
+        if (existingRowIndex !== -1) {
+          sheetRecruit.getRange(existingRowIndex, 1, 1, 8).setValues([rowData]);
+          return createRes("success", "UPDATED");
+        } else {
+          sheetRecruit.appendRow(rowData);
+          return createRes("success", "CREATED");
+        }
+      } finally {
+        SpreadsheetApp.flush();
+        lock.releaseLock();
       }
     }
 
     if (mode === "deleteRecruitment") {
       if (!sheetRecruit || sheetRecruit.getLastRow() <= 1) return createRes("success", "NOT_FOUND");
-      const rows = sheetRecruit.getDataRange().getValues();
       const myEmail = data.email;
-      for (let i = rows.length - 1; i >= 1; i--) {
-        if (rows[i][5] === myEmail) {
-          sheetRecruit.deleteRow(i + 1);
-          return createRes("success", "DELETED");
-        }
-      }
-      return createRes("success", "NOT_FOUND");
+      const removed = removeRecruitRows(sheetRecruit, row => row[5] === myEmail, 1);
+      if (removed === null) return createRes("error", "混み合っています。少し待ってからお試しください");
+      return createRes("success", removed ? "DELETED" : "NOT_FOUND");
     }
 
     if (mode === "sendReaction") {
@@ -1488,7 +1511,10 @@ function doPost(e) {
         const errorDetail = String(e && e.message ? e.message : e).replace(/\s+/g, " ").slice(0, 240);
         return createRes("error", `チャットシートへの保存に失敗しました。診断情報: ${errorDetail}`);
       } finally {
-        if (lockAcquired && lock.hasLock()) lock.releaseLock();
+        if (lockAcquired && lock.hasLock()) {
+          SpreadsheetApp.flush();
+          lock.releaseLock();
+        }
       }
 
       const senderName = getUserDisplayName(senderRow, fromUser);
@@ -2975,6 +3001,8 @@ function getRequestActorId(mode, data) {
     getUnreadCount: "email",
     getNotificationSummary: "email",
     getSchoolEvents: "userId",
+    getMemo: "userId",
+    saveMemo: "userId",
     getJmEntries: "userId",
     saveJmEntries: "userId",
     markAsRead: "myEmail",
@@ -3432,6 +3460,24 @@ function ensureChatColumns(sheetChat) {
   if (!sheetChat.getRange(1, 6).getValue()) sheetChat.getRange(1, 6).setValue("メッセージID");
   if (!sheetChat.getRange(1, 7).getValue()) sheetChat.getRange(1, 7).setValue("状態");
   if (!sheetChat.getRange(1, 8).getValue()) sheetChat.getRange(1, 8).setValue("添付JSON");
+}
+
+// 条件に合う募集の行を、下から limit 件まで消す。ほかの処理で行がずれないよう、鍵をかけて読んでから消す。
+// 戻り値は消した件数（混み合っていて鍵が取れないときは null）
+function removeRecruitRows(sheet, matches, limit) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return null;
+  try {
+    const rows = sheet.getDataRange().getValues();
+    let removed = 0;
+    for (let i = rows.length - 1; i >= 1 && !(limit && removed >= limit); i--) {
+      if (matches(rows[i])) { sheet.deleteRow(i + 1); removed++; }
+    }
+    return removed;
+  } finally {
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
 }
 
 function appendChatRow(sheetChat, rowData) {
@@ -4625,6 +4671,7 @@ function sendMessageFromLine(ss, userRows, senderRow, partnerId, rawText, lineMe
       try { ensureChatColumns(copy); appendChatRow(copy, rowData); } catch (error) { console.error("chat-copyへのバックアップ保存失敗", error); }
     }
   } finally {
+    SpreadsheetApp.flush();
     lock.releaseLock();
   }
   cache.put(rateKey, String(sent + 1), 600);

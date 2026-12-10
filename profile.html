@@ -490,8 +490,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&family=Noto+Sans+JP:wght@400..800&display=swap">
     <link rel="stylesheet" href="theme.css?v=20261210d">
-    <link rel="stylesheet" href="redesign.css?v=20261210d">
-    <script src="ui.js?v=20261210d"></script>
+    <link rel="stylesheet" href="redesign.css?v=20261210e">
+    <script src="ui.js?v=20261210f"></script>
     <script src="tour.js?v=20261204a" defer></script>
     <script src="face-camera.js?v=20261118lazy"></script>
     <script src="online.js?v=20260917b" defer></script>
@@ -1139,7 +1139,7 @@
             // 古いIDでの通信が失敗しても、この案内を読む前に画面が移らないようにする
             window.handleHeikoSessionResponse = () => false;
             // この端末に ID ごとに保存している設定や下書きを、新しいIDに引き継ぐ
-            const prefixes = ["heiko-tour-done", "junior-meister", "junior-meister:recommend-open", "ai-study-state", "heiko-notify-mark", "heiko-push-prompt-closed"];
+            const prefixes = ["heiko-tour-done", "junior-meister", "junior-meister:recommend-open", "ai-study-state", "heiko-memo", "heiko-memo-state", "heiko-notify-mark", "heiko-push-prompt-closed"];
             try {
                 prefixes.forEach(prefix => {
                     ["", ":pending"].forEach(suffix => {
@@ -1323,6 +1323,7 @@
                     email: email
                 }, 90000);
                 if (result.status === "success") {
+                    localStorage.removeItem(`heiko-memo:${email}`); localStorage.removeItem(`heiko-memo-state:${email}`);
                     alert("ユーザー情報を削除しました。");
                     clearHeikoSession();
                     window.location.href = "index.html";
