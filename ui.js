@@ -753,37 +753,37 @@ function installHeikoSharedStyles() {
             --heiko-recruit-refresh-border: rgba(18, 137, 145, .2);
         }
         :root[data-theme="dark"] {
-            --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(125, 211, 252, .23), transparent 39%), linear-gradient(135deg, rgba(22, 33, 54, .97), rgba(31, 43, 70, .95));
-            --heiko-recruit-panel-border: rgba(147, 197, 253, .36);
+            --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(196,197,199,.23), transparent 39%), linear-gradient(135deg, rgba(32,33,35,.97), rgba(42,43,45,.95));
+            --heiko-recruit-panel-border: rgba(190,191,193,.36);
             --heiko-recruit-panel-shadow: 0 18px 34px rgba(0, 0, 0, .3);
-            --heiko-recruit-orb: rgba(167, 214, 255, .34);
+            --heiko-recruit-orb: rgba(207,208,210,.34);
             --heiko-recruit-label: #8bdcff;
-            --heiko-recruit-title: #f2f6ff;
-            --heiko-recruit-muted: #bdcbe0;
+            --heiko-recruit-title: #f6f7f9;
+            --heiko-recruit-muted: #cacbcd;
             --heiko-recruit-button-bg: linear-gradient(135deg, #1689b5 0%, #355fca 100%);
-            --heiko-recruit-button-border: rgba(191, 219, 254, .48);
-            --heiko-recruit-button-shadow: 0 11px 23px rgba(9, 27, 70, .42);
-            --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(9, 27, 70, .56);
-            --heiko-recruit-refresh-bg: rgba(12, 22, 40, .78);
-            --heiko-recruit-refresh-hover: rgba(31, 49, 80, .94);
-            --heiko-recruit-refresh-border: rgba(147, 197, 253, .38);
+            --heiko-recruit-button-border: rgba(216,217,219,.48);
+            --heiko-recruit-button-shadow: 0 11px 23px rgba(26,27,29,.42);
+            --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(26,27,29,.56);
+            --heiko-recruit-refresh-bg: rgba(21,22,24,.78);
+            --heiko-recruit-refresh-hover: rgba(47,48,50,.94);
+            --heiko-recruit-refresh-border: rgba(190,191,193,.38);
         }
         @media (prefers-color-scheme: dark) {
             :root:not([data-theme="light"]) {
-                --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(125, 211, 252, .23), transparent 39%), linear-gradient(135deg, rgba(22, 33, 54, .97), rgba(31, 43, 70, .95));
-                --heiko-recruit-panel-border: rgba(147, 197, 253, .36);
+                --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(196,197,199,.23), transparent 39%), linear-gradient(135deg, rgba(32,33,35,.97), rgba(42,43,45,.95));
+                --heiko-recruit-panel-border: rgba(190,191,193,.36);
                 --heiko-recruit-panel-shadow: 0 18px 34px rgba(0, 0, 0, .3);
-                --heiko-recruit-orb: rgba(167, 214, 255, .34);
+                --heiko-recruit-orb: rgba(207,208,210,.34);
                 --heiko-recruit-label: #8bdcff;
-                --heiko-recruit-title: #f2f6ff;
-                --heiko-recruit-muted: #bdcbe0;
+                --heiko-recruit-title: #f6f7f9;
+                --heiko-recruit-muted: #cacbcd;
                 --heiko-recruit-button-bg: linear-gradient(135deg, #1689b5 0%, #355fca 100%);
-                --heiko-recruit-button-border: rgba(191, 219, 254, .48);
-                --heiko-recruit-button-shadow: 0 11px 23px rgba(9, 27, 70, .42);
-                --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(9, 27, 70, .56);
-                --heiko-recruit-refresh-bg: rgba(12, 22, 40, .78);
-                --heiko-recruit-refresh-hover: rgba(31, 49, 80, .94);
-                --heiko-recruit-refresh-border: rgba(147, 197, 253, .38);
+                --heiko-recruit-button-border: rgba(216,217,219,.48);
+                --heiko-recruit-button-shadow: 0 11px 23px rgba(26,27,29,.42);
+                --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(26,27,29,.56);
+                --heiko-recruit-refresh-bg: rgba(21,22,24,.78);
+                --heiko-recruit-refresh-hover: rgba(47,48,50,.94);
+                --heiko-recruit-refresh-border: rgba(190,191,193,.38);
             }
         }
         .heiko-recruit-post-panel {

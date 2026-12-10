@@ -354,7 +354,7 @@ function doPost(e) {
         aiSheet.appendRow([
           new Date(), responseId, userId, sessionId, safeSheetText(profile.subject, 50),
           safeSheetText(profile.goal, 300), safeSheetText(profile.challenge, 300), safeSheetText(profile.minutes, 30), safeSheetText(profile.preference, 100), safeSheetText(message, 2000),
-          safeSheetText(answer, 20000), "", "", safeSheetText(analysis.label, 100), safeSheetText(lastGeminiModelUsed || GEMINI_MODEL, 100), stage, requestId
+          safeSheetText(answer, 20000, true), "", "", safeSheetText(analysis.label, 100), safeSheetText(lastGeminiModelUsed || GEMINI_MODEL, 100), stage, requestId
         ]);
         const responseMessage = {
           responseId: responseId,
@@ -1400,7 +1400,7 @@ function doPost(e) {
     if (mode === "notifyFirebaseMessage") {
       const fromUser = cleanCell(data.from);
       const toUser = cleanCell(data.to);
-      const messageText = cleanCell(data.text).slice(0, 2000);
+      const messageText = maskUnsafeChars(cleanCell(data.text)).slice(0, 2000);
       if (!fromUser || !toUser || fromUser === toUser || !messageText) return createRes("error", "通知情報が正しくありません");
       const userRows = sheetUser && sheetUser.getLastRow() > 1 ? sheetUser.getDataRange().getValues() : [];
       const senderRow = findUserRow(userRows, fromUser);
@@ -1417,7 +1417,7 @@ function doPost(e) {
 
       const fromUser = cleanCell(data.from);
       const toUser = cleanCell(data.to);
-      const messageText = cleanCell(data.text);
+      const messageText = maskUnsafeChars(cleanCell(data.text));
       const requestId = cleanCell(data.requestId).slice(0, 100);
       // 返信先は相手のメッセージIDだけを保存し、引用の中身は画面側で元のメッセージから作る
       const replyTo = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(cleanCell(data.replyTo)) ? cleanCell(data.replyTo) : "";
@@ -2848,8 +2848,16 @@ function isSafeIdentifier(value) {
   return Boolean(text && text.length <= 64 && !/^[=+\-@]/.test(text) && !/[\u0000-\u001F\u007F]/.test(text));
 }
 
-function safeSheetText(value, maxLength) {
+// 「<」「>」はHTMLのタグに化けて悪さをする文字なので、利用者が入力した文章に来たら「*」に変える。
+// 画面側でも文字として表示しているが、保存や通知の前にここで無害にしておく
+function maskUnsafeChars(value) {
+  return String(value === null || value === undefined ? "" : value).replace(/[<>]/g, "*");
+}
+
+// シートに保存する文字。keepSymbols を true にすると「<」「>」はそのまま（AIの返答など、利用者の入力ではないもの）
+function safeSheetText(value, maxLength, keepSymbols) {
   let text = cleanCell(value);
+  if (!keepSymbols) text = maskUnsafeChars(text);
   if (Number(maxLength) > 0) text = text.slice(0, Number(maxLength));
   if (/^[=+\-@]/.test(text)) text = "'" + text;
   return text;
@@ -4587,7 +4595,8 @@ function lineRecentPartners(ss, userRows, accounts) {
 }
 
 // LINE から送った文章を、サイトのチャットとして保存して相手に知らせる
-function sendMessageFromLine(ss, userRows, senderRow, partnerId, text, lineMessageId) {
+function sendMessageFromLine(ss, userRows, senderRow, partnerId, rawText, lineMessageId) {
+  const text = maskUnsafeChars(rawText);
   const fromUser = cleanCell(senderRow[0]);
   const recipientRow = findUserRow(userRows, partnerId);
   if (!recipientRow || recipientRow[6] !== true || cleanCell(recipientRow[0]) === fromUser) return { ok: false, reason: "相手のアカウントを利用できません" };

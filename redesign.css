@@ -312,3 +312,11 @@ html body[data-page="admin"] details.panel[open] > summary.panel-head { margin-b
 html body[data-page="admin"] details.panel[open] > summary.panel-head::after { transform:rotate(225deg); }
 html body[data-page="admin"] details.panel:not([open]) .panel-note { display:none; }
 @media (max-width:768px) { html body[data-page="admin"] details.panel { padding-left:16px; padding-right:16px; } }
+
+/* ダークモード：カード上部の帯は、水色を混ぜずにグレーにする */
+html[data-theme="dark"] body[data-page="main"] #user-list > .user-card::before,
+html[data-theme="dark"] body[data-page="profile"] section.profile-col-basic::before { background:linear-gradient(135deg,#2e3033,#47494e)!important; }
+@media (prefers-color-scheme: dark) {
+ html:not([data-theme="light"]) body[data-page="main"] #user-list > .user-card::before,
+ html:not([data-theme="light"]) body[data-page="profile"] section.profile-col-basic::before { background:linear-gradient(135deg,#2e3033,#47494e)!important; }
+}
