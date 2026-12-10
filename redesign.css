@@ -315,8 +315,26 @@ html body[data-page="admin"] details.panel:not([open]) .panel-note { display:non
 
 /* ダークモード：カード上部の帯は、水色を混ぜずにグレーにする */
 html[data-theme="dark"] body[data-page="main"] #user-list > .user-card::before,
-html[data-theme="dark"] body[data-page="profile"] section.profile-col-basic::before { background:linear-gradient(135deg,#2e3033,#47494e)!important; }
+html[data-theme="dark"] body[data-page="profile"] section.profile-col-basic::before { background:linear-gradient(135deg,#66676c,#7c7d80)!important; }
 @media (prefers-color-scheme: dark) {
  html:not([data-theme="light"]) body[data-page="main"] #user-list > .user-card::before,
- html:not([data-theme="light"]) body[data-page="profile"] section.profile-col-basic::before { background:linear-gradient(135deg,#2e3033,#47494e)!important; }
+ html:not([data-theme="light"]) body[data-page="profile"] section.profile-col-basic::before { background:linear-gradient(135deg,#66676c,#7c7d80)!important; }
+}
+
+/* ダークモード：地が明るい鼠色なので、読みにくくなる文字は明るくする */
+html[data-theme="dark"] body[data-page] :is(input, textarea)::placeholder { color:#c6c7ca!important; opacity:1; }
+html[data-theme="dark"] body[data-page="main"] .quick-reaction-label { color:#d6d7da!important; }
+html[data-theme="dark"] body[data-page="main"] button.btn-quick-reaction { color:#cdeeff!important; }
+html[data-theme="dark"] body[data-page="events"] :is(.ev-weekday.sun, .ev-day.sun .ev-date, .ev-day.is-holiday .ev-date, .type-holiday:not(i)) { color:#ffc2c2!important; }
+html[data-theme="dark"] body[data-page="events"] :is(.ev-weekday.sat, .ev-day.sat .ev-date, .type-license:not(i)) { color:#c4e0ff!important; }
+html[data-theme="dark"] body[data-page] [style*="#94a3b8"] { color:#d6d7da!important; }
+html[data-theme="dark"] body[data-page="index"] :is(.toggle-password-btn, .toggle-confirm-btn) { color:#d6d7da!important; }
+@media (prefers-color-scheme: dark) {
+ html:not([data-theme="light"]) body[data-page] :is(input, textarea)::placeholder { color:#c6c7ca!important; opacity:1; }
+ html:not([data-theme="light"]) body[data-page="main"] .quick-reaction-label { color:#d6d7da!important; }
+ html:not([data-theme="light"]) body[data-page="main"] button.btn-quick-reaction { color:#cdeeff!important; }
+ html:not([data-theme="light"]) body[data-page="events"] :is(.ev-weekday.sun, .ev-day.sun .ev-date, .ev-day.is-holiday .ev-date, .type-holiday:not(i)) { color:#ffc2c2!important; }
+ html:not([data-theme="light"]) body[data-page="events"] :is(.ev-weekday.sat, .ev-day.sat .ev-date, .type-license:not(i)) { color:#c4e0ff!important; }
+ html:not([data-theme="light"]) body[data-page] [style*="#94a3b8"] { color:#d6d7da!important; }
+ html:not([data-theme="light"]) body[data-page="index"] :is(.toggle-password-btn, .toggle-confirm-btn) { color:#d6d7da!important; }
 }

@@ -753,37 +753,37 @@ function installHeikoSharedStyles() {
             --heiko-recruit-refresh-border: rgba(18, 137, 145, .2);
         }
         :root[data-theme="dark"] {
-            --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(196,197,199,.23), transparent 39%), linear-gradient(135deg, rgba(32,33,35,.97), rgba(42,43,45,.95));
-            --heiko-recruit-panel-border: rgba(190,191,193,.36);
+            --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(227,228,231,.23), transparent 39%), linear-gradient(135deg, rgba(85,86,89,.97), rgba(95,96,99,.95));
+            --heiko-recruit-panel-border: rgba(221,222,225,.36);
             --heiko-recruit-panel-shadow: 0 18px 34px rgba(0, 0, 0, .3);
-            --heiko-recruit-orb: rgba(207,208,210,.34);
+            --heiko-recruit-orb: rgba(238,239,242,.34);
             --heiko-recruit-label: #8bdcff;
             --heiko-recruit-title: #f6f7f9;
-            --heiko-recruit-muted: #cacbcd;
+            --heiko-recruit-muted: #e9eaed;
             --heiko-recruit-button-bg: linear-gradient(135deg, #1689b5 0%, #355fca 100%);
-            --heiko-recruit-button-border: rgba(216,217,219,.48);
-            --heiko-recruit-button-shadow: 0 11px 23px rgba(26,27,29,.42);
-            --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(26,27,29,.56);
-            --heiko-recruit-refresh-bg: rgba(21,22,24,.78);
-            --heiko-recruit-refresh-hover: rgba(47,48,50,.94);
-            --heiko-recruit-refresh-border: rgba(190,191,193,.38);
+            --heiko-recruit-button-border: rgba(240,241,244,.48);
+            --heiko-recruit-button-shadow: 0 11px 23px rgba(79,80,83,.42);
+            --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(79,80,83,.56);
+            --heiko-recruit-refresh-bg: rgba(74,75,78,.78);
+            --heiko-recruit-refresh-hover: rgba(100,101,104,.94);
+            --heiko-recruit-refresh-border: rgba(221,222,225,.38);
         }
         @media (prefers-color-scheme: dark) {
             :root:not([data-theme="light"]) {
-                --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(196,197,199,.23), transparent 39%), linear-gradient(135deg, rgba(32,33,35,.97), rgba(42,43,45,.95));
-                --heiko-recruit-panel-border: rgba(190,191,193,.36);
+                --heiko-recruit-panel-bg: radial-gradient(circle at 94% 7%, rgba(227,228,231,.23), transparent 39%), linear-gradient(135deg, rgba(85,86,89,.97), rgba(95,96,99,.95));
+                --heiko-recruit-panel-border: rgba(221,222,225,.36);
                 --heiko-recruit-panel-shadow: 0 18px 34px rgba(0, 0, 0, .3);
-                --heiko-recruit-orb: rgba(207,208,210,.34);
+                --heiko-recruit-orb: rgba(238,239,242,.34);
                 --heiko-recruit-label: #8bdcff;
                 --heiko-recruit-title: #f6f7f9;
-                --heiko-recruit-muted: #cacbcd;
+                --heiko-recruit-muted: #e9eaed;
                 --heiko-recruit-button-bg: linear-gradient(135deg, #1689b5 0%, #355fca 100%);
-                --heiko-recruit-button-border: rgba(216,217,219,.48);
-                --heiko-recruit-button-shadow: 0 11px 23px rgba(26,27,29,.42);
-                --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(26,27,29,.56);
-                --heiko-recruit-refresh-bg: rgba(21,22,24,.78);
-                --heiko-recruit-refresh-hover: rgba(47,48,50,.94);
-                --heiko-recruit-refresh-border: rgba(190,191,193,.38);
+                --heiko-recruit-button-border: rgba(240,241,244,.48);
+                --heiko-recruit-button-shadow: 0 11px 23px rgba(79,80,83,.42);
+                --heiko-recruit-button-hover-shadow: 0 15px 30px rgba(79,80,83,.56);
+                --heiko-recruit-refresh-bg: rgba(74,75,78,.78);
+                --heiko-recruit-refresh-hover: rgba(100,101,104,.94);
+                --heiko-recruit-refresh-border: rgba(221,222,225,.38);
             }
         }
         .heiko-recruit-post-panel {
