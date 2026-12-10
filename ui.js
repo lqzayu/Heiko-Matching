@@ -456,6 +456,7 @@ function installHomeMemo() {
         if (saving || !readState().dirty || !localStorage.getItem("sessionToken")) return;
         saving = true;
         const sent = text.value;
+        const slow = setTimeout(() => { status.textContent = "混み合っているか、通信に時間がかかっています。保存しています…"; }, 7000);
         try {
             const result = await call({ mode: "saveMemo", text: sent }, keepalive);
             // 送っている間に書き足していたら、まだ未送信にしておく
@@ -465,6 +466,7 @@ function installHomeMemo() {
             failed(error);
             return;
         } finally {
+            clearTimeout(slow);
             saving = false;
         }
         if (readState().dirty) timer = setTimeout(save, 1500);
@@ -1448,4 +1450,51 @@ document.addEventListener("DOMContentLoaded", () => {
 
     window.showNotice = showNotice;
     window.alert = message => showNotice(message);
+})();
+
+// =====================================================================
+// 投稿・削除・送信に時間がかかるときのお知らせ（全ページ共通）
+// 混み合うとサーバーは順番に処理するため、待ち時間が長くなる。
+// 何も出ないと失敗したように見えて何度も押されるので、7秒を超えたら理由を表示する
+// =====================================================================
+(function () {
+    if (window.__heikoSlowNoticeInstalled) return;
+    window.__heikoSlowNoticeInstalled = true;
+    const SLOW_MS = 7000;
+    const MODES = ["postRecruitment", "deleteRecruitment", "sendMessage", "adminDeletePost"];
+    let slowCount = 0;
+    let notice = null;
+
+    function show() {
+        slowCount++;
+        if (notice || !document.body) return;
+        notice = document.createElement("div");
+        notice.id = "heiko-slow-notice";
+        notice.setAttribute("role", "status");
+        notice.textContent = "⏳ 混み合っているか、通信に時間がかかっています。このまま45秒ほどお待ちください（もう一度押さなくて大丈夫です）";
+        notice.style.cssText = "position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:2147483000;width:max-content;max-width:min(92vw,440px);box-sizing:border-box;padding:12px 16px;border-radius:12px;background:#1f2937;color:#fff;font-size:14px;font-weight:700;line-height:1.6;box-shadow:0 8px 24px rgba(0,0,0,.3);pointer-events:none;";
+        document.body.appendChild(notice);
+    }
+
+    function hide() {
+        if (--slowCount > 0) return;
+        notice?.remove();
+        notice = null;
+    }
+
+    const innerFetch = window.fetch;
+    window.fetch = function (input, init) {
+        const promise = innerFetch.apply(this, arguments);
+        let mode = "";
+        const url = typeof input === "string" ? input : (input && input.url) || "";
+        if (url.includes("script.google.com/")) {
+            try { mode = JSON.parse(init.body).mode; } catch (error) { mode = ""; }
+        }
+        if (!MODES.includes(mode)) return promise;
+        let shown = false;
+        const timer = setTimeout(() => { shown = true; show(); }, SLOW_MS);
+        const done = () => { clearTimeout(timer); if (shown) hide(); };
+        promise.then(done, done);
+        return promise;
+    };
 })();

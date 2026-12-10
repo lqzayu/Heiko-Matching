@@ -1362,7 +1362,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&family=Noto+Sans+JP:wght@400..800&display=swap">
     <link rel="stylesheet" href="theme.css?v=20261210d">
     <link rel="stylesheet" href="redesign.css?v=20261210e">
-    <script src="ui.js?v=20261210f"></script>
+    <script src="ui.js?v=20261210g"></script>
     <script src="tour.js?v=20261204a" defer></script>
     <script src="announcements.js?v=20261208a" defer></script>
     <script src="online.js?v=20260917b" defer></script>
@@ -1737,7 +1737,8 @@
         let countdownTimer = null;
         let recruitmentsRequest = null;
 
-        async function fetchGas(payload, timeoutMs = 12000) {
+        // 投稿と削除は、混んでいるとサーバーが最大25秒順番を待つので、画面はそれより長く待つ
+        async function fetchGas(payload, timeoutMs = ["postRecruitment", "deleteRecruitment"].includes(payload && payload.mode) ? 45000 : 12000) {
             const readModes = ["getUserProfile", "getRecruitments"];
             const canRetry = readModes.includes(payload && payload.mode);
             const maxAttempts = canRetry ? 2 : 1;

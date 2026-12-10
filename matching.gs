@@ -58,6 +58,8 @@ const REACTION_SHEET = "リアクション";
 // ホームのメモ
 const MEMO_SHEET = "メモ";
 const MEMO_LIMIT = 2000;
+// 募集・メッセージ・メモの書き込みで、順番を待つ上限
+const WRITE_LOCK_WAIT_MS = 25000;
 const REACTION_HEADERS = ["リアクションID", "送信者", "受信者", "内容", "日時", "状態"];
 const REACTION_TYPES = ["気になる！", "一緒に勉強したい！", "質問したい！"];
 const REACTION_SHOW_DAYS = 7;   // 受け取った人の画面に表示する日数
@@ -424,7 +426,7 @@ function doPost(e) {
       const text = maskUnsafeChars(data.text);
       if (text.length > MEMO_LIMIT) return createRes("error", "メモは" + MEMO_LIMIT + "文字以内にしてください");
       const lock = LockService.getScriptLock();
-      if (!lock.tryLock(10000)) return createRes("error", "混み合っています。少し待ってからお試しください");
+      if (!lock.tryLock(WRITE_LOCK_WAIT_MS)) return createRes("error", "混み合っています。少し待ってからお試しください");
       try {
         SpreadsheetApp.flush();
         const sheet = getOrCreateSheet(ss, MEMO_SHEET, ["UserID", "内容", "更新日時"]);
@@ -1346,7 +1348,7 @@ function doPost(e) {
 
       // 読んでから書くまでの間にほかの人の削除が入ると行番号がずれるので、順番に処理する
       const lock = LockService.getScriptLock();
-      if (!lock.tryLock(10000)) return createRes("error", "混み合っています。少し待ってからお試しください");
+      if (!lock.tryLock(WRITE_LOCK_WAIT_MS)) return createRes("error", "混み合っています。少し待ってからお試しください");
       try {
         SpreadsheetApp.flush(); // 鍵を待つ間にほかの処理が書いた内容を、読み直せるようにする
         ensureRecruitmentDurationColumn(sheetRecruit);
@@ -1479,10 +1481,7 @@ function doPost(e) {
           return createRes("error", "画像を保存できませんでした。枚数や容量を確認してください");
         }
 
-        for (let attempt = 0; attempt < 3 && !lockAcquired; attempt++) {
-          lockAcquired = lock.tryLock(5000);
-          if (!lockAcquired && attempt < 2) Utilities.sleep(250);
-        }
+        lockAcquired = lock.tryLock(WRITE_LOCK_WAIT_MS);
 
         if (!lockAcquired) {
           deleteChatAttachmentUrls(attachmentUrls);
@@ -3478,7 +3477,7 @@ function ensureChatColumns(sheetChat) {
 // 戻り値は消した件数（混み合っていて鍵が取れないときは null）
 function removeRecruitRows(sheet, matches, limit) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return null;
+  if (!lock.tryLock(WRITE_LOCK_WAIT_MS)) return null;
   try {
     SpreadsheetApp.flush();
     const rows = sheet.getDataRange().getValues();

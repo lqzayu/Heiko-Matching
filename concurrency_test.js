@@ -5,11 +5,12 @@ import http from 'k6/http';
 import { check, sleep, fail } from 'k6';
 
 export const options = {
-  vus: 1,
-  iterations: 1,
-  batch: 20,
-  batchPerHost: 20, // 全員分を本当に同時に送る
-  setupTimeout: '180s',
+  batch: 100,
+  batchPerHost: 100, // 全員分を本当に同時に送る
+  // 人数が多いと、順番に行うログインや確認に時間がかかる
+  setupTimeout: '600s',
+  teardownTimeout: '600s',
+  scenarios: { main: { executor: 'shared-iterations', vus: 1, iterations: 1, maxDuration: '30m' } },
   thresholds: { checks: ['rate==1.00'] },
 };
 
@@ -104,8 +105,16 @@ export default function (users) {
   });
 }
 
+// 後片付けは、混み合って失敗した分を1件ずつやり直す（テストの募集を残さないため）
+function cleanUp(bodies) {
+  together(bodies).forEach((result, i) => {
+    for (let n = 0; n < 3 && result.status !== 'success'; n++) { sleep(2); result = send(bodies[i]); }
+    if (result.status !== 'success') console.error(`後片付けに失敗（手で確認してください）: ${bodies[i].email || bodies[i].userId} ${result.message}`);
+  });
+}
+
 export function teardown(users) {
   // 二重に保存されていた場合に備えて、2回消す
-  for (let i = 0; i < 2; i++) together(users.map(u => ({ mode: 'deleteRecruitment', email: u.id, sessionToken: u.token })));
-  together(users.map(u => ({ mode: 'saveMemo', userId: u.id, text: '', sessionToken: u.token })));
+  for (let i = 0; i < 2; i++) cleanUp(users.map(u => ({ mode: 'deleteRecruitment', email: u.id, sessionToken: u.token })));
+  cleanUp(users.map(u => ({ mode: 'saveMemo', userId: u.id, text: '', sessionToken: u.token })));
 }
