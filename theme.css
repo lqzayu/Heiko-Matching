@@ -1995,3 +1995,17 @@ html body :is(.user-id-show, .heiko-notify-sound) input[type="checkbox"]:focus-v
  html body:has(> .navbar) .navbar :is(.nav-links, .nav-secondary) > :is(.nav-item, .btn-logout),
  html body:has(> .navbar) .navbar .heiko-page-refresh.is-side-nav { transition: background-color .2s ease !important; transform: none !important; }
 }
+
+/* ログイン・新規登録のカメラ映像は大きく表示する */
+[data-page="index"] #camera-container.camera-box { max-width:560px; }
+@media (max-width:600px) {
+ /* スマホは縦長にして、顔が大きく映るようにする */
+ [data-page="index"] #camera-container.camera-box { aspect-ratio:3/4; max-height:62vh; }
+}
+@media (min-width:960px) {
+ /* カメラを使う間は1列にして、映像を横いっぱいに出す（画面の高さに収まる大きさまで） */
+ .login-card:has(#camera-container[style*="block"]) .login-body { grid-template-columns:minmax(0,1fr); gap:18px; }
+ .login-card:has(#camera-container[style*="block"]) .login-divider { display:none; }
+ .login-card:has(#camera-container[style*="block"]) .login-face-col { padding:16px; }
+ [data-page="index"] .login-face-col #camera-container.camera-box { max-width:min(100%, calc((100vh - 240px) * 4 / 3)); min-width:min(100%, 400px); margin:0 auto!important; }
+}

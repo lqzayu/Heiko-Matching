@@ -60,6 +60,8 @@ const MEMO_SHEET = "メモ";
 const MEMO_LIMIT = 2000;
 // 募集・メッセージ・メモの書き込みで、順番を待つ上限
 const WRITE_LOCK_WAIT_MS = 25000;
+// 顔認証でパスワードも確認するか。発表用に一時的にオフ（顔写真などで他人が入れる可能性があるので、発表後は true に戻し、index.html もパスワードを送る形に戻す）
+const FACE_LOGIN_REQUIRES_PASSWORD = false;
 const REACTION_HEADERS = ["リアクションID", "送信者", "受信者", "内容", "日時", "状態"];
 const REACTION_TYPES = ["気になる！", "一緒に勉強したい！", "質問したい！"];
 const REACTION_SHOW_DAYS = 7;   // 受け取った人の画面に表示する日数
@@ -1142,11 +1144,11 @@ function doPost(e) {
       if (!userId) return createRes("error", "顔認証前にユーザーIDを入力してください。");
       // 顔は写真などでまねされる可能性があるため、パスワードも必ず確認する
       const facePassword = data.password ? data.password.toString().trim() : "";
-      if (!facePassword) return createRes("error", "顔認証にはパスワードの入力も必要です。画面を読み込み直してください");
+      if (FACE_LOGIN_REQUIRES_PASSWORD && !facePassword) return createRes("error", "顔認証にはパスワードの入力も必要です。画面を読み込み直してください");
       // パスワードの総当たりに使えないよう、試行回数はパスワードのログインと合わせて数える
       const faceLoginKey = "login-attempt-" + normalizeUserId(userId.slice(0, 64));
       const faceLoginFailures = getAttemptCount(faceLoginKey);
-      if (faceLoginFailures >= 10) return createRes("error", "ログイン試行回数が上限に達しました。10分後にもう一度お試しください");
+      if (FACE_LOGIN_REQUIRES_PASSWORD && faceLoginFailures >= 10) return createRes("error", "ログイン試行回数が上限に達しました。10分後にもう一度お試しください");
       const faceAttemptKey = "face-attempt-" + normalizeUserId(userId).slice(0, 64);
       const faceAttempts = getAttemptCount(faceAttemptKey);
       if (faceAttempts >= 5) return createRes("error", "顔認証の試行回数が上限に達しました。10分後にもう一度お試しください");
@@ -1158,7 +1160,8 @@ function doPost(e) {
       const userRow = faceRowIndex >= 0 ? rows[faceRowIndex] : null;
 
       // パスワードが合うまでは、そのIDがあるか、顔を登録しているかなどを教えない
-      if (!userRow || !verifyPassword(cleanCell(userRow[1]), facePassword)) {
+      if (!userRow) return createRes("error", "ユーザーIDまたは顔情報を確認できませんでした");
+      if (FACE_LOGIN_REQUIRES_PASSWORD && !verifyPassword(cleanCell(userRow[1]), facePassword)) {
         recordAttemptFailure(faceLoginKey, faceLoginFailures, 600);
         return createRes("error", "ユーザーIDまたはパスワードが間違っています");
       }
